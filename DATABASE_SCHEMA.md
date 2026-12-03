@@ -1,0 +1,280 @@
+# Database Schema
+
+Status: **DESIGN, Phase 0. Not yet migrated. No database exists, no migration has run, and no tables have been created.** This document is the design that Phase 1 migrations will implement. If the implementation diverges from this document, the document must be updated in the same change.
+
+## 1. Principles
+
+- **PostgreSQL** is the primary store. All business records live here; documents live in S3-compatible object storage, with only metadata in the database.
+- **One tenant column everywhere.** Every tenant-owned row carries `organization_id`. There are no tenant-owned tables without it.
+- **Normalized.** No duplicated business facts across tables; references are foreign keys, not copied strings, except for explicit denormalized snapshots (for example, the rate total stored on an invoice draft at approval time) which are labelled as snapshots and never treated as the source of truth.
+- **Transactional integrity.** A load and its stops, a draft and its approval record, an invoice and its line items are created in one transaction or not at all.
+- **Idempotency keys.** Every externally triggered record carries one, with a unique constraint, so a retried webhook or email cannot create a duplicate.
+- **Soft deletion where appropriate.** Business records that may be referenced by invoices, audit logs, or compliance records are soft-deleted (`deleted_at`) rather than hard-deleted. Truly ephemeral records (old job payloads) may be hard-deleted by retention jobs.
+- **Timestamps on everything.** `created_at` and `updated_at` on every table, plus domain timestamps (`approved_at`, `submitted_at`, `paid_at`) where the business cares about the moment.
+- **Migrations only.** Schema changes go through versioned migration files. No manual `ALTER TABLE` on a shared environment, no editing a migration that has already run in production.
+
+## 2. Tenant isolation: app-enforced scoping (with RLS evaluated before production)
+
+**Decision for Phase 1: app-enforced tenant scoping.**
+
+Every query from the API and the agent service includes `WHERE organization_id = :current_org`. The tenant is resolved once per request from the authenticated session, never from a client-supplied parameter, and a shared query helper (or repository layer) makes it impossible to issue a tenant query without the filter. Tests assert this: a test that reads another tenant's load by ID must fail.
+
+Row-level security (RLS) in PostgreSQL is the stronger guarantee and is the right long-term direction, but it is deferred deliberately: RLS interacts with connection pooling, background jobs, migrations, and the agent service's service-account access in ways that are easy to get subtly wrong under schedule pressure. The plan is to evaluate RLS before the first production pilot, with a dedicated test pass that enables it in staging and proves no legitimate query breaks and no cross-tenant query succeeds. Until then, app-enforced scoping plus tests is the documented control, and this document says so plainly rather than claiming RLS exists.
+
+Additional isolation rules:
+
+- Integration credentials are encrypted per organization and are never readable by another tenant's session.
+- Object storage keys are prefixed by organization ID.
+- Agent executions are scoped to one organization; a run cannot read another tenant's data even if prompted to.
+- Platform administrators can view tenants only through an audited admin path, and every admin read of tenant data is written to the audit log.
+
+## 3. Conventions
+
+- Primary keys: UUIDs (`gen_random_uuid()`), except where a natural key is genuinely stable (none in v1).
+- Foreign keys: always declared, with explicit `ON DELETE` behavior. Deleting an organization is a soft delete plus a retention workflow, never a cascade that wipes business history.
+- Enums: PostgreSQL enums for stable, small sets (load status, invoice status, approval decision, exception status). Free-text or fast-changing sets use lookup tables.
+- Money: integer minor units (cents) plus a currency code, never floating point. `amount_cents INTEGER NOT NULL`, `currency CHAR(3) NOT NULL DEFAULT 'USD'`.
+- JSON: used only for genuinely schemaless data (agent tool arguments, LLM structured output snapshots, webhook payloads). Business facts that are queried or reported on are columns, not JSON.
+- Indexes: declared below per table. As a rule, index every foreign key, every status column used in list queries, and every column used in a unique constraint.
+
+## 4. Tables
+
+### 4.1 Platform and tenancy
+
+**organizations**
+
+The tenant. One row per carrier customer.
+
+- `id UUID PK`, `name TEXT NOT NULL`, `legal_name TEXT`, `mc_number TEXT`, `dot_number TEXT`, `address JSONB` (structured address), `phone TEXT`, `email TEXT`, `timezone TEXT NOT NULL DEFAULT 'America/Chicago'`, `status TEXT NOT NULL DEFAULT 'active'` (active, suspended, cancelled), `onboarding_status TEXT NOT NULL DEFAULT 'pending'`, `created_at`, `updated_at`, `deleted_at`.
+- Unique: `mc_number` where not null; `dot_number` where not null.
+- Index: `status`.
+
+**users**
+
+A person who can sign in. A user belongs to one organization in v1 (multi-organization membership is a future extension, not a v1 feature).
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `email CITEXT NOT NULL`, `password_hash TEXT NOT NULL` (argon2 or bcrypt; never plaintext), `first_name TEXT`, `last_name TEXT`, `role_id UUID NOT NULL FK roles`, `status TEXT NOT NULL DEFAULT 'active'` (active, invited, suspended), `last_login_at TIMESTAMPTZ`, `created_at`, `updated_at`, `deleted_at`.
+- Unique: `(organization_id, email)`. Index: `organization_id`, `email`.
+
+**roles**
+
+- `id UUID PK`, `organization_id UUID FK organizations NULL` (NULL means a platform-wide seed role; non-NULL means a tenant-customized role), `name TEXT NOT NULL` (Owner, Dispatcher, Office/AR Clerk, Safety, Platform Admin), `description TEXT`, `created_at`, `updated_at`.
+- Unique: `(organization_id, name)` where organization is not null; platform roles are seeded, not user-created, in v1.
+
+**permissions**
+
+- `id UUID PK`, `key TEXT NOT NULL UNIQUE` (for example `loads:approve`, `invoices:submit`, `integrations:manage`, `agents:configure`), `description TEXT`, `created_at`.
+- Seeded in migrations. Application code checks permission keys, not role names.
+
+**role_permissions** (join)
+
+- `role_id UUID FK roles`, `permission_id UUID FK permissions`, PK `(role_id, permission_id)`.
+
+### 4.2 Fleet
+
+**fleets**
+
+A carrier may run more than one fleet or division.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `name TEXT NOT NULL`, `created_at`, `updated_at`, `deleted_at`.
+- Index: `organization_id`.
+
+**trucks**
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `fleet_id UUID FK fleets`, `unit_number TEXT NOT NULL`, `vin TEXT`, `make TEXT`, `model TEXT`, `year INT`, `license_plate TEXT`, `status TEXT NOT NULL DEFAULT 'active'` (active, maintenance, out_of_service, retired), `created_at`, `updated_at`, `deleted_at`.
+- Unique: `(organization_id, unit_number)`. Index: `organization_id`, `status`.
+
+**trailers**
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `fleet_id UUID FK fleets`, `unit_number TEXT NOT NULL`, `trailer_type TEXT` (dry van, reefer, flatbed, step deck, other), `status TEXT NOT NULL DEFAULT 'active'`, `created_at`, `updated_at`, `deleted_at`.
+- Unique: `(organization_id, unit_number)`.
+
+**drivers**
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `first_name TEXT NOT NULL`, `last_name TEXT NOT NULL`, `email TEXT`, `phone TEXT`, `cdl_number TEXT`, `cdl_state CHAR(2)`, `cdl_expiry DATE`, `medical_cert_expiry DATE`, `status TEXT NOT NULL DEFAULT 'active'` (active, inactive, on_leave), `created_at`, `updated_at`, `deleted_at`.
+- Index: `organization_id`, `medical_cert_expiry`, `cdl_expiry` (these drive compliance flags; see Agent G).
+- Note: driver qualification documents themselves are rows in `documents`, linked to the driver. Expiry dates here are cached from the latest document for query convenience and must be refreshed when a document changes; the document is the source of truth.
+
+### 4.3 Commercial parties
+
+**brokers**
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `name TEXT NOT NULL`, `mc_number TEXT`, `email TEXT`, `phone TEXT`, `billing_email TEXT`, `payment_terms_days INT DEFAULT 30`, `quick_pay_terms TEXT`, `factoring_notes TEXT`, `created_at`, `updated_at`, `deleted_at`.
+- Index: `organization_id`, `mc_number`.
+
+**customers** (shippers and receivers the carrier works for directly, as distinct from brokers)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `name TEXT NOT NULL`, `contact_name TEXT`, `email TEXT`, `phone TEXT`, `billing_email TEXT`, `payment_terms_days INT DEFAULT 30`, `created_at`, `updated_at`, `deleted_at`.
+- Index: `organization_id`.
+
+### 4.4 Loads
+
+**loads**
+
+The central entity. One row per booked load.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `broker_id UUID FK brokers`, `customer_id UUID FK customers`, `driver_id UUID FK drivers`, `truck_id UUID FK trucks`, `trailer_id UUID FK trailers`, `load_number TEXT` (broker load reference), `status TEXT NOT NULL DEFAULT 'draft'` (draft, pending_approval, approved, dispatched, picked_up, in_transit, delivered, invoiced, paid, cancelled, exception), `equipment_type TEXT`, `commodity TEXT`, `weight_lbs INT`, `pieces INT`, `pickup_date TIMESTAMPTZ`, `delivery_date TIMESTAMPTZ`, `line_haul_cents INT`, `fuel_surcharge_cents INT`, `accessorial_cents INT`, `total_rate_cents INT`, `currency CHAR(3) DEFAULT 'USD'`, `payment_terms_days INT`, `source_message_id TEXT` (email or webhook that created it), `idempotency_key TEXT NOT NULL`, `created_by UUID FK users`, `approved_by UUID FK users`, `approved_at TIMESTAMPTZ`, `created_at`, `updated_at`, `deleted_at`.
+- Unique: `idempotency_key`. Index: `organization_id`, `status`, `broker_id`, `driver_id`, `pickup_date`, `delivery_date`, `load_number`.
+- Duplicate detection is a query over `(broker_id, load_number)`, `(broker_id, pickup/delivery dates, origin/destination)`, and rate-confirmation document hash; see Agent A in [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md). The unique constraint on the idempotency key stops technical duplicates; the business rule stops logical duplicates.
+
+**load_stops**
+
+One row per pickup or delivery stop, ordered.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `load_id UUID NOT NULL FK loads`, `stop_type TEXT NOT NULL` (pickup, delivery), `sequence INT NOT NULL`, `name TEXT`, `address JSONB NOT NULL`, `appointment_at TIMESTAMPTZ`, `arrived_at TIMESTAMPTZ`, `departed_at TIMESTAMPTZ`, `reference_numbers JSONB` (PO, BOL, shipment refs), `notes TEXT`, `created_at`, `updated_at`.
+- Unique: `(load_id, stop_type, sequence)`. Index: `load_id`.
+
+**rate_confirmations**
+
+The agreed terms for a load, as extracted from the rate confirmation document. This is the billing source of truth for the rate.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `load_id UUID NOT NULL FK loads`, `document_id UUID FK documents`, `broker_id UUID FK brokers`, `rate_con_number TEXT`, `line_haul_cents INT NOT NULL`, `fuel_surcharge_cents INT DEFAULT 0`, `accessorial_cents INT DEFAULT 0`, `total_rate_cents INT NOT NULL`, `currency CHAR(3) DEFAULT 'USD'`, `payment_terms_days INT`, `billing_email TEXT`, `billing_instructions TEXT`, `version INT NOT NULL DEFAULT 1`, `is_current BOOLEAN NOT NULL DEFAULT TRUE`, `extracted_at TIMESTAMPTZ`, `created_at`, `updated_at`.
+- Rule: when a revised rate confirmation arrives, the old row is kept with `is_current = FALSE` and a new row is created with `version + 1`. The old version is never overwritten. A revised rate confirmation never silently replaces the booked rate; it creates an exception or a new approval.
+- Index: `load_id`, `is_current`.
+
+### 4.5 Documents
+
+**documents**
+
+Metadata for every file. The file itself is in object storage.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `load_id UUID FK loads`, `driver_id UUID FK drivers`, `truck_id UUID FK trucks`, `type TEXT NOT NULL` (rate_confirmation, bol, pod, invoice, lumper_receipt, scale_ticket, detention_approval, other), `original_filename TEXT NOT NULL`, `storage_key TEXT NOT NULL`, `mime_type TEXT`, `size_bytes BIGINT`, `sha256 TEXT NOT NULL`, `source TEXT NOT NULL` (email, upload, integration, driver_app), `source_message_id TEXT`, `malware_scan_status TEXT NOT NULL DEFAULT 'pending'` (pending, clean, infected, failed), `created_by UUID FK users`, `created_at`, `updated_at`, `deleted_at`.
+- Unique: `(organization_id, sha256)` is not enforced globally because the same file may legitimately attach to two loads; duplicates are detected at the load-matching level, not the storage level. Index: `organization_id`, `load_id`, `type`, `sha256`, `source_message_id`.
+
+**document_extractions**
+
+Structured data extracted from a document, plus the evidence for it.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `document_id UUID NOT NULL FK documents`, `agent_execution_id UUID FK agent_executions`, `extracted_data JSONB NOT NULL` (validated against the Pydantic schema for the document type), `field_confidence JSONB` (per-field confidence and source span), `status TEXT NOT NULL DEFAULT 'pending'` (pending, validated, needs_review, rejected), `reviewed_by UUID FK users`, `created_at`, `updated_at`.
+- Index: `document_id`, `status`.
+- The extraction is a proposal. The validated load or invoice fields are the record; the extraction row is the evidence trail.
+
+### 4.6 Billing
+
+**invoices**
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `load_id UUID NOT NULL FK loads`, `rate_confirmation_id UUID FK rate_confirmations`, `broker_id UUID FK brokers`, `customer_id UUID FK customers`, `invoice_number TEXT NOT NULL`, `status TEXT NOT NULL DEFAULT 'draft'` (draft, pending_approval, approved, submitted, sent, due, overdue, paid, disputed, void), `line_haul_cents INT NOT NULL`, `fuel_surcharge_cents INT DEFAULT 0`, `accessorial_cents INT DEFAULT 0`, `total_cents INT NOT NULL`, `currency CHAR(3) DEFAULT 'USD'`, `issue_date DATE`, `due_date DATE`, `submitted_at TIMESTAMPTZ`, `submitted_via TEXT` (quickbooks, email, factoring, manual), `external_invoice_id TEXT` (QuickBooks ID where applicable), `factor_id TEXT` (factoring company reference where assigned), `idempotency_key TEXT NOT NULL`, `created_by UUID FK users`, `approved_by UUID FK users`, `approved_at TIMESTAMPTZ`, `created_at`, `updated_at`, `deleted_at`.
+- Unique: `(organization_id, invoice_number)`, `idempotency_key`. Index: `organization_id`, `status`, `load_id`, `due_date`, `broker_id`.
+- Line items are separate rows (see below) so each accessorial is its own line, as a real trucking invoice requires.
+
+**invoice_line_items**
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `invoice_id UUID NOT NULL FK invoices`, `description TEXT NOT NULL`, `category TEXT NOT NULL` (line_haul, fuel_surcharge, detention, lumper, layover, tonu, extra_stop, other), `amount_cents INT NOT NULL`, `supporting_document_id UUID FK documents`, `created_at`, `updated_at`.
+- Index: `invoice_id`.
+
+**payments**
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `invoice_id UUID NOT NULL FK invoices`, `amount_cents INT NOT NULL`, `currency CHAR(3) DEFAULT 'USD'`, `payment_date DATE`, `method TEXT` (ach, check, wire, factoring, quick_pay, other), `reference TEXT`, `status TEXT NOT NULL DEFAULT 'received'` (received, pending, disputed, returned), `created_at`, `updated_at`.
+- Index: `invoice_id`, `payment_date`.
+
+### 4.7 Integrations
+
+**integrations**
+
+One row per connected external system per organization.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `provider TEXT NOT NULL` (gmail, outlook, quickbooks, samsara, motive, webhook, mcleod, dat, truckstop), `status TEXT NOT NULL DEFAULT 'disconnected'` (connected, disconnected, error, needs_reauth), `configuration JSONB` (non-secret settings: mailbox, sync scope, webhook URL), `last_sync_at TIMESTAMPTZ`, `last_error TEXT`, `created_at`, `updated_at`, `deleted_at`.
+- Unique: `(organization_id, provider)` for providers that allow one connection per tenant in v1; multi-connection support (two Gmail mailboxes) is a later extension.
+- Index: `organization_id`, `provider`, `status`.
+
+**integration_credentials**
+
+Secrets for one integration. Separated from `integrations` so credential rows can have stricter access and rotation.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `integration_id UUID NOT NULL FK integrations`, `access_token_encrypted TEXT`, `refresh_token_encrypted TEXT`, `token_expires_at TIMESTAMPTZ`, `scopes TEXT[]`, `external_account_id TEXT`, `created_at`, `updated_at`.
+- Tokens are encrypted with a key from the secrets manager (envelope encryption). Plaintext tokens never appear in logs, and this table is never selected by the frontend API.
+- Index: `integration_id`.
+
+### 4.8 Agents and workflows
+
+**agents**
+
+The catalog of available agents, seeded by the platform.
+
+- `id UUID PK`, `key TEXT NOT NULL UNIQUE` (load_intake, document_management, load_tracking, broker_communication, invoice_automation, payment_follow_up, compliance_monitoring, operations_intelligence), `name TEXT NOT NULL`, `description TEXT`, `default_enabled BOOLEAN NOT NULL DEFAULT TRUE`, `created_at`, `updated_at`.
+
+**agent_versions**
+
+- `id UUID PK`, `agent_id UUID NOT NULL FK agents`, `version TEXT NOT NULL` (semver), `graph_definition JSONB` (node/edge definition or a reference to the code version), `model TEXT`, `prompt_version TEXT`, `is_current BOOLEAN NOT NULL DEFAULT FALSE`, `released_at TIMESTAMPTZ`, `created_at`.
+- Unique: `(agent_id, version)`. Only one current version per agent.
+
+**agent_executions**
+
+One row per agent run.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `agent_id UUID NOT NULL FK agents`, `agent_version_id UUID FK agent_versions`, `workflow_execution_id UUID FK workflow_executions`, `load_id UUID FK loads`, `thread_id TEXT NOT NULL`, `status TEXT NOT NULL DEFAULT 'running'` (running, awaiting_approval, completed, failed, cancelled, timed_out), `input JSONB`, `output JSONB`, `steps_used INT`, `tokens_in INT`, `tokens_out INT`, `estimated_cost_cents INT`, `started_at TIMESTAMPTZ`, `ended_at TIMESTAMPTZ`, `error TEXT`, `created_at`, `updated_at`.
+- Index: `organization_id`, `agent_id`, `load_id`, `thread_id`, `status`, `started_at`.
+
+**workflows**
+
+Named workflow definitions (load intake, invoice preparation, payment follow-up, and so on).
+
+- `id UUID PK`, `key TEXT NOT NULL UNIQUE`, `name TEXT NOT NULL`, `description TEXT`, `definition JSONB`, `created_at`, `updated_at`.
+
+**workflow_executions**
+
+One row per run of a workflow for one load or invoice.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `workflow_id UUID NOT NULL FK workflows`, `load_id UUID FK loads`, `invoice_id UUID FK invoices`, `status TEXT NOT NULL DEFAULT 'running'` (running, awaiting_approval, completed, failed, cancelled, exception), `current_state TEXT`, `idempotency_key TEXT`, `started_at TIMESTAMPTZ`, `ended_at TIMESTAMPTZ`, `created_at`, `updated_at`.
+- Unique: `idempotency_key` where not null. Index: `organization_id`, `status`, `load_id`.
+
+### 4.9 Approvals, exceptions, notifications, audit
+
+**approvals**
+
+One row per human decision. This is the approval record the business depends on.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `subject_type TEXT NOT NULL` (load_draft, invoice_draft, outbound_email, broker_communication, invoice_submission, load_change), `subject_id UUID NOT NULL`, `workflow_execution_id UUID FK workflow_executions`, `agent_execution_id UUID FK agent_executions`, `requested_by TEXT NOT NULL` (agent key or user), `payload JSONB NOT NULL` (the exact draft or tool call proposed), `payload_version INT NOT NULL DEFAULT 1`, `status TEXT NOT NULL DEFAULT 'pending'` (pending, approved, edited, rejected), `decided_by UUID FK users`, `decision TEXT`, `edits JSONB`, `decided_at TIMESTAMPTZ`, `created_at`, `updated_at`.
+- Index: `organization_id`, `status`, `subject_type`, `subject_id`.
+- Rule: an approval is for a specific payload version. Editing the draft creates a new approval request; an old approval never silently covers a changed payload.
+
+**exceptions**
+
+Anything the platform cannot resolve on its own.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `load_id UUID FK loads`, `invoice_id UUID FK invoices`, `document_id UUID FK documents`, `workflow_execution_id UUID FK workflow_executions`, `type TEXT NOT NULL` (missing_field, duplicate_candidate, rate_mismatch, missing_document, document_mismatch, overdue_invoice, compliance_flag, integration_error, agent_error, approval_rejected), `severity TEXT NOT NULL DEFAULT 'medium'` (low, medium, high), `status TEXT NOT NULL DEFAULT 'open'` (open, in_review, resolved, dismissed), `title TEXT NOT NULL`, `detail JSONB`, `assigned_to UUID FK users`, `resolved_by UUID FK users`, `resolved_at TIMESTAMPTZ`, `created_at`, `updated_at`.
+- Index: `organization_id`, `status`, `type`, `load_id`, `severity`.
+
+**notifications**
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `user_id UUID FK users`, `type TEXT NOT NULL`, `title TEXT NOT NULL`, `body TEXT`, `link TEXT`, `read_at TIMESTAMPTZ`, `created_at`.
+- Index: `organization_id`, `user_id`, `read_at`.
+
+**audit_logs**
+
+Append-only. No updates, no deletes through the application.
+
+- `id UUID PK`, `organization_id UUID FK organizations`, `user_id UUID FK users`, `actor_type TEXT NOT NULL` (user, agent, system, admin), `actor_id TEXT NOT NULL`, `action TEXT NOT NULL`, `subject_type TEXT`, `subject_id UUID`, `details JSONB`, `ip_address INET`, `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`.
+- Index: `organization_id`, `actor_id`, `action`, `subject_type`, `subject_id`, `created_at`.
+- Retention: audit logs are retained for the life of the tenant plus the retention period defined in the contract; deletion is a platform-admin operation with its own audit record, not a routine cleanup.
+
+### 4.10 Billing and usage
+
+**subscriptions**
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `plan TEXT NOT NULL` (starter, growth, professional, enterprise), `status TEXT NOT NULL DEFAULT 'trial'` (trial, active, past_due, cancelled), `monthly_price_cents INT`, `onboarding_fee_cents INT`, `current_period_start DATE`, `current_period_end DATE`, `created_at`, `updated_at`.
+- Index: `organization_id`, `status`.
+
+**usage_records**
+
+One row per metered unit of work, or an aggregated daily rollup per tenant per metric (the rollup decision is a Phase 1 implementation choice; per-run rows are the safer default for auditability).
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `metric TEXT NOT NULL` (agent_execution, document_processed, llm_tokens, api_request, storage_gb, human_review_minutes), `quantity NUMERIC NOT NULL`, `unit_cost_cents INT`, `agent_execution_id UUID FK agent_executions`, `recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `created_at`.
+- Index: `organization_id`, `metric`, `recorded_at`.
+
+## 5. Migration plan (Phase 1)
+
+Migrations are numbered and applied in order. Planned sequence:
+
+1. `001` platform: organizations, users, roles, permissions, role_permissions, audit_logs.
+2. `002` fleet and parties: fleets, trucks, trailers, drivers, brokers, customers.
+3. `003` loads: loads, load_stops, rate_confirmations.
+4. `004` documents: documents, document_extractions.
+5. `005` billing: invoices, invoice_line_items, payments.
+6. `006` integrations: integrations, integration_credentials.
+7. `007` agents and workflows: agents, agent_versions, agent_executions, workflows, workflow_executions.
+8. `008` approvals, exceptions, notifications.
+9. `009` subscriptions, usage_records.
+10. `010` indexes and constraints review: add any missing index found by query analysis in Phase 1 testing.
+
+Seed data in migrations is limited to roles, permissions, agents, and workflows. No demo loads, brokers, or invoices are seeded into any environment that could be mistaken for production data. Test fixtures live in `tests/fixtures/` and are clearly marked as test data.

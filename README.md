@@ -1,0 +1,147 @@
+# TruckingOps AI
+
+**Your AI-powered trucking operations workforce. Automate repetitive back-office operations without replacing your existing TMS.**
+
+TruckingOps AI is an Agentic-as-a-Service (GaaS) platform for US-based trucking carriers. It connects to the systems a carrier already uses, email, accounting, telematics, and delegates repetitive operational work to specialized AI agents that execute real workflows, with human approval at every sensitive step.
+
+This is not a generic chatbot, not a simple AI wrapper, and not a conventional SaaS dashboard. The product is completed operational work: a load intake that becomes a draft load, a document packet that becomes a draft invoice, an overdue invoice that becomes a prepared follow-up. Every operation is traceable, every sensitive action is approved by a human, and the platform never invents missing information, shipment status, document contents, payment status, or business records.
+
+## Status
+
+**Phase 0 complete. Version 0.1.0, dated 2026-12-03.**
+
+Phase 0 is research and architecture only. No code is implemented yet, no integration is live, and no deployment exists. Phase 1 has not started. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the full current state and [ROADMAP.md](ROADMAP.md) for what comes next.
+
+## Who this is for
+
+The first customer is a US carrier operating approximately 10 to 50 trucks. The primary persona is the **back-office / operations manager** at such a carrier, in practice often the owner plus one dispatcher and one accounts-receivable / billing clerk. This is the person who owns the billing queue, chases missing PODs, approves invoice drafts, and checks the aging report weekly. Success for them is simple: same-day invoicing after the POD lands, zero invoice rejections for missing or mismatched documents, and accounts-receivable days visible per load.
+
+Owner-operators with 1 to 5 trucks are a secondary, land-and-expand persona, not the Phase 0 buyer. Pure dispatchers own trucks and drivers, not invoicing. The product is sold into the back office: dispatch, admin/invoicing, and safety/compliance as distinct roles with distinct permissions.
+
+## First product: Load-to-Invoice Automation
+
+The first production-ready product automates the workflow from receiving a broker's load confirmation to preparing an invoice. The workflow:
+
+1. Receive a load confirmation through connected email.
+2. Extract information from email content and attachments.
+3. Parse the rate confirmation document.
+4. Extract structured load information.
+5. Validate required fields.
+6. Detect duplicate loads.
+7. Match relevant customer, broker, driver, and equipment records.
+8. Create a draft load record.
+9. Request human approval.
+10. Monitor load status using available authorized data.
+11. Collect BOL and POD documents.
+12. Match documents to the correct load.
+13. Identify missing information and discrepancies.
+14. Prepare invoice drafts.
+15. Compare invoice values against approved rate confirmations.
+16. Request human approval.
+17. Submit invoices through supported integrations.
+18. Track submission and payment status where supported.
+19. Generate operational reports.
+
+When information is unavailable or uncertain, the platform creates an exception and requests human review. It never fills gaps with guesses.
+
+## Business model
+
+Three stages, built in order. Stage 1 only is in scope for the first release.
+
+- **Stage 1: Managed Agent Service.** Managed AI-powered operational workflows, configured per customer, supervised execution, approval for sensitive actions, measured time savings.
+- **Stage 2: Agentic Operations Platform.** Standardized agent deployment, configurable workflows, multiple integrations, customer-level agent controls, automated onboarding and monitoring.
+- **Stage 3: Intelligent Trucking Operations Infrastructure.** Expanded agent capabilities, more TMS providers, advanced orchestration, operational intelligence, gradually increasing autonomy within customer-approved permissions.
+
+Pricing hypotheses for Stage 1 (experimental, not guaranteed market rates): Starter $199/month, Growth $499/month, Professional $999/month, Enterprise custom. Onboarding fees, usage-based pricing, and managed human-supervision services are supported in the model. See [ROADMAP.md](ROADMAP.md) and [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md).
+
+## The agents
+
+Eight specialized agents, each with defined responsibilities, tools, and approval gates. Full specifications are in [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md).
+
+| Agent | Job |
+|---|---|
+| A. Load Intake | Monitor email, identify load messages, parse rate confirmations, validate, detect duplicates, create draft loads |
+| B. Document Management | Process rate confirmations, BOLs, PODs, invoices; extract structured data; match to loads; detect discrepancies |
+| C. Load Tracking | Retrieve authorized tracking data, monitor pickup/delivery, detect delays, flag missing check-ins |
+| D. Broker Communication | Monitor broker communications, retrieve load information, prepare responses, send only approved communications |
+| E. Invoice Automation | Identify completed loads, verify documentation, match invoices to approved rate confirmations, prepare draft invoices |
+| F. Payment Follow-up | Monitor invoice status, identify overdue invoices, prepare follow-ups, escalate disputes, produce AR reports |
+| G. Compliance Monitoring | Monitor document expiry, flag incomplete records, prepare audit packages. Flag only: never certify compliance, never declare HOS compliance, never clear a driver or truck for dispatch |
+| H. Operations Intelligence | Daily operational summaries, completed-load analysis, outstanding invoices, missing PODs, delayed shipments, unresolved exceptions |
+
+## Technical stack
+
+| Layer | Choice |
+|---|---|
+| Frontend | Next.js, React, TypeScript, Tailwind CSS |
+| Main backend | Node.js, TypeScript, REST APIs |
+| AI and agents | Python, LangGraph, structured LLM outputs, tool calling, human-in-the-loop |
+| Data | PostgreSQL, pgvector where semantically relevant, Redis, BullMQ |
+| Storage | AWS S3-compatible object storage |
+| Infrastructure | Docker, AWS deployment architecture |
+| Monitoring | Sentry, OpenTelemetry, structured logs, agent execution tracing, cost and usage monitoring |
+
+Architecture: a modular monolith first. No unnecessary microservices. See [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md).
+
+## Integrations
+
+Self-serve first, in this order: Gmail API, Microsoft Graph / Outlook, document upload and processing, webhooks. Then QuickBooks Online, Samsara, Motive. McLeod, DAT, and Truckstop are partnership or contract gated and are deferred to Phase 2 and later; Phase 1 must not depend on them. See [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) for access requirements, including the Gmail restricted-scope verification and annual CASA security assessment trap.
+
+## Repository layout (planned)
+
+No code exists yet. The planned layout is:
+
+```
+truckingops-ai/
+  apps/
+    web/                 # Next.js frontend
+    api/                 # Node.js / TypeScript REST API
+    agents/              # Python LangGraph agent service
+  packages/
+    shared/              # Shared types, validation schemas, constants
+  infra/
+    docker/              # Docker Compose for local dev, Dockerfiles
+    terraform/           # AWS infrastructure (planned, Phase 7)
+  db/
+    migrations/          # PostgreSQL migrations (planned, Phase 1)
+  docs/                  # Working docs and checklists
+  tests/
+    fixtures/            # Synthetic test documents, clearly marked as test data
+```
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [README.md](README.md) | Vision, persona, MVP scope, stack (this file) |
+| [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) | Modular architecture, service boundaries, agent orchestration |
+| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Multi-tenant PostgreSQL schema design (not yet migrated) |
+| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Planned REST API contract (all endpoints PLANNED) |
+| [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md) | Agents A-H: responsibilities, schemas, tools, approval gates |
+| [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) | Per-integration access, OAuth, webhooks, limits |
+| [SECURITY.md](SECURITY.md) | Security model, prompt-injection defences, approval controls |
+| [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md) | Local dev setup (planned), conventions, testing expectations |
+| [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) | Planned AWS deployment architecture |
+| [TESTING_GUIDE.md](TESTING_GUIDE.md) | Unit, integration, agent, and end-to-end test plan |
+| [CHANGELOG.md](CHANGELOG.md) | Version history |
+| [ROADMAP.md](ROADMAP.md) | Phases 0-8, acceptance criteria, out of scope for v1 |
+| [PROJECT_STATUS.md](PROJECT_STATUS.md) | Current state, verified vs not verified, risks, next version |
+| [RESEARCH.md](RESEARCH.md) | Phase 0 research summary with sources and open questions |
+| [docs/PHASE0_CHECKLIST.md](docs/PHASE0_CHECKLIST.md) | The 15 Phase 0 items, all checked, with evidence pointers |
+
+## How to read this repository
+
+Start with this README, then [PROJECT_STATUS.md](PROJECT_STATUS.md) and [ROADMAP.md](ROADMAP.md). Architecture and agent decisions live in [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) and [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md). Nothing in the `docs/` folder should be read as implemented functionality: documentation reflects actual implementation, and at Phase 0 the implementation is zero lines of code. Any document that describes a feature as working is wrong; report it.
+
+## Product principles
+
+1. Deliver completed operational work, not access to AI.
+2. Every agent solves a real operational problem.
+3. Every workflow is measurable.
+4. Every external action is authorized.
+5. Every important decision is traceable.
+6. Every customer retains control over their business operations.
+
+## Contributing and status
+
+This repository is in Phase 0. The GitHub repository `mrpythonist/truckingOps-ai` was verified empty on 2026-12-03 (0 commits, no files) before this first content was pushed. Do not assume any prior work exists. Follow the execution protocol in the project brief: read the README, PROJECT_STATUS.md, ROADMAP.md, and CHANGELOG.md at the start of every working session, inspect git status, and continue from the actual project state.

@@ -1,0 +1,202 @@
+# API Documentation
+
+Status: **PLANNED. No endpoint in this document is implemented.** Phase 0 produced a contract for Phase 1 to build against. Every endpoint below is labelled PLANNED until it exists, is tested, and is listed as implemented in [PROJECT_STATUS.md](PROJECT_STATUS.md) and [CHANGELOG.md](CHANGELOG.md).
+
+## 1. General contract
+
+- **Base URL (planned):** `https://api.truckingops.ai/v1` for production; `http://localhost:3001/v1` for local development. The version prefix is part of the URL. Breaking changes require a new version.
+- **Transport:** HTTPS only in any non-local environment. HTTP is accepted only on localhost.
+- **Format:** JSON everywhere. Requests with a body send `Content-Type: application/json`. Responses are JSON.
+- **Authentication:** bearer token (session token or API key) in the `Authorization: Bearer <token>` header. Details in section 2.
+- **Tenant resolution:** the tenant is derived from the authenticated session, never from a client-supplied `organization_id` parameter. A request that names another organization in the body is rejected.
+- **Error shape (all errors):**
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Human-readable explanation of what went wrong.",
+    "details": [{ "field": "total_rate_cents", "issue": "must be a positive integer" }],
+    "request_id": "req_01J..."
+  }
+}
+```
+
+- **Error codes:** `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409, including duplicate idempotency key with a different payload), `RATE_LIMITED` (429), `INTERNAL_ERROR` (500), `INTEGRATION_ERROR` (502, an upstream provider failed; the provider's raw error is never forwarded to the client).
+- **Pagination:** list endpoints accept `?page=` (default 1) and `?per_page=` (default 25, maximum 100) and return:
+
+```json
+{
+  "data": [ ... ],
+  "pagination": { "page": 1, "per_page": 25, "total": 132, "total_pages": 6 }
+}
+```
+
+- **Filtering and sorting:** list endpoints accept documented `status`, `from`, and `to` filters. Sorting is `?sort=created_at&order=desc` unless stated otherwise.
+- **Idempotency:** `POST` endpoints that create business records or cause external effects accept an `Idempotency-Key` header. Replaying the same key with the same payload returns the original response with status `200` and no duplicate record. Replaying the same key with a different payload returns `409 CONFLICT`. Keys are scoped per organization and retained for at least 30 days.
+- **Rate limiting:** per-organization and per-token limits, returned in `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers. Exceeding the limit returns `429 RATE_LIMITED`.
+- **Request IDs:** every response carries `X-Request-Id`; include it when reporting a problem.
+
+## 2. Authentication and authorization (PLANNED)
+
+| Endpoint | Method | Purpose | Required permission |
+|---|---|---|---|
+| `/auth/register` | POST | Create an organization and its first owner user (onboarding flow only) | none (public, rate-limited) |
+| `/auth/login` | POST | Email and password sign-in; returns a session token | none |
+| `/auth/logout` | POST | Invalidate the current session token | authenticated |
+| `/auth/refresh` | POST | Exchange a refresh token for a new session token | valid refresh token |
+| `/auth/me` | GET | Current user, organization, and permissions | authenticated |
+| `/auth/password/reset-request` | POST | Request a password reset email | none (public, rate-limited) |
+| `/auth/password/reset` | POST | Complete a password reset with a token | valid reset token |
+
+Authorization is role-based. Roles in v1: Owner, Dispatcher, Office/AR Clerk, Safety, Platform Admin. Permission keys are checked on every endpoint, not just role names. Examples: `loads:approve` is required to approve a load draft; `invoices:submit` is required to submit an invoice; `integrations:manage` is required to connect or disconnect an integration. A Dispatcher can view loads and drivers but cannot approve invoices or see payment detail by default. A Safety user can view compliance flags but cannot see financial surfaces. The full permission matrix is defined during Phase 1 implementation and recorded here when it exists; the roles above are the design, not a delivered matrix.
+
+## 3. Tenants, users, and fleet (PLANNED)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/organizations/me` | GET | Current organization profile |
+| `/organizations/me` | PATCH | Update organization profile (Owner only) |
+| `/users` | GET | List users in the organization |
+| `/users` | POST | Invite a user (Owner only) |
+| `/users/:id` | GET / PATCH | View or update a user |
+| `/users/:id` | DELETE | Deactivate a user (soft delete; Owner only) |
+| `/roles` | GET | List roles and their permissions |
+| `/fleets` | GET / POST | List and create fleets |
+| `/fleets/:id` | GET / PATCH / DELETE | Manage one fleet |
+| `/trucks` | GET / POST | List and create trucks |
+| `/trucks/:id` | GET / PATCH / DELETE | Manage one truck |
+| `/trailers` | GET / POST | List and create trailers |
+| `/trailers/:id` | GET / PATCH / DELETE | Manage one trailer |
+| `/drivers` | GET / POST | List and create drivers |
+| `/drivers/:id` | GET / PATCH / DELETE | Manage one driver |
+| `/drivers/:id/documents` | GET | Documents linked to a driver (DQF view) |
+| `/brokers` | GET / POST | List and create brokers |
+| `/brokers/:id` | GET / PATCH / DELETE | Manage one broker |
+| `/customers` | GET / POST | List and create direct customers |
+| `/customers/:id` | GET / PATCH / DELETE | Manage one customer |
+
+## 4. Loads (PLANNED)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/loads` | GET | List loads, filter by `status`, `broker_id`, `driver_id`, `from`, `to` |
+| `/loads` | POST | Create a load manually (bypasses the intake agent; still validated) |
+| `/loads/:id` | GET | One load with stops, rate confirmation, documents, and status history |
+| `/loads/:id` | PATCH | Update a load (creates an audit record; changing an approved load requires a new approval) |
+| `/loads/:id/stops` | GET / POST | List and add stops |
+| `/loads/:id/cancel` | POST | Cancel a load (human action; cancels the workflow execution) |
+| `/loads/:id/duplicates` | GET | Duplicate candidates for this load, with match reasons |
+| `/loads/:id/activity` | GET | Activity and audit history for this load |
+
+Load statuses: `draft`, `pending_approval`, `approved`, `dispatched`, `picked_up`, `in_transit`, `delivered`, `invoiced`, `paid`, `cancelled`, `exception`. Transitions are enforced server-side; an illegal transition returns `409 CONFLICT`. The API never accepts a status change that skips a required approval.
+
+## 5. Documents (PLANNED)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/documents` | GET | List documents, filter by `type`, `load_id`, `malware_scan_status` |
+| `/documents/upload` | POST | Upload a document (multipart; linked to a load, driver, or truck) |
+| `/documents/:id` | GET | Document metadata and extraction status |
+| `/documents/:id/download` | GET | Signed download URL (tenant-scoped, short-lived) |
+| `/documents/:id` | DELETE | Soft-delete a document |
+| `/documents/:id/extractions` | GET | Extraction history for a document, with field confidence |
+| `/documents/:id/match` | POST | Re-run document-to-load matching for one document |
+
+Upload limits (planned): maximum file size 25 MB per file; allowed types PDF, PNG, JPG, TIFF. Files are malware-scanned before processing; a file that fails the scan is quarantined and never processed. See [SECURITY.md](SECURITY.md).
+
+## 6. Invoices and payments (PLANNED)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/invoices` | GET | List invoices, filter by `status`, `broker_id`, `from`, `to` |
+| `/invoices` | POST | Create an invoice draft manually |
+| `/invoices/:id` | GET | One invoice with line items, rate confirmation comparison, and documents |
+| `/invoices/:id` | PATCH | Edit a draft invoice (approved invoices cannot be edited without a new approval) |
+| `/invoices/:id/submit` | POST | Submit an approved invoice via the configured integration (requires `invoices:submit`; creates an approval-gated workflow step, not a direct send) |
+| `/invoices/:id/void` | POST | Void an invoice (Owner only; audited) |
+| `/invoices/:id/payments` | GET / POST | List and record payments against an invoice |
+| `/invoices/aging` | GET | Accounts-receivable aging report (0-30, 31-45, 46-60, 60+ days) |
+
+Invoice statuses: `draft`, `pending_approval`, `approved`, `submitted`, `sent`, `due`, `overdue`, `paid`, `disputed`, `void`. The due-date clock starts at invoice submission (or POD receipt where the contract says so), never at delivery alone.
+
+## 7. Approvals (PLANNED)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/approvals` | GET | List approvals, filter by `status` (pending first), `subject_type` |
+| `/approvals/:id` | GET | One approval with the full pending payload, diffs, validation warnings, and source document |
+| `/approvals/:id/decide` | POST | Approve, edit, or reject. Body: `{ "decision": "approved" \| "edited" \| "rejected", "edits": {...}, "note": "..." }` |
+| `/approvals/history` | GET | Decision history with actor, timestamp, payload version, and edits |
+
+Rules: an approval is for a specific payload version. Approving an edited draft approves the edited version, and the edits are stored. Rejecting an approval creates an exception for the workflow to handle. Approval decisions are immutable once recorded.
+
+## 8. Exceptions (PLANNED)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/exceptions` | GET | List exceptions, filter by `status`, `type`, `severity`, `load_id` |
+| `/exceptions/:id` | GET | One exception with detail and history |
+| `/exceptions/:id/assign` | POST | Assign an exception to a user |
+| `/exceptions/:id/resolve` | POST | Resolve with a resolution note (audited) |
+| `/exceptions/:id/dismiss` | POST | Dismiss with a reason (audited; Owner only) |
+
+## 9. Integrations (PLANNED)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/integrations` | GET | List integrations with connection status and health |
+| `/integrations/:provider` | GET | One integration: status, configuration, sync history, last error |
+| `/integrations/:provider/connect` | GET | Start the OAuth flow (redirects to the provider) |
+| `/integrations/:provider/callback` | GET | OAuth callback (handled server-side; exchanges the code for tokens) |
+| `/integrations/:provider/disconnect` | POST | Disconnect and revoke stored tokens |
+| `/integrations/:provider/sync` | POST | Trigger a manual sync |
+| `/integrations/:provider/health` | GET | Health check: last successful sync, error rate, token expiry |
+| `/webhooks/:provider` | POST | Provider webhook receiver (signature-validated; see [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md)) |
+
+Providers in v1: `gmail`, `outlook`, `quickbooks`, `samsara`, `motive`, `webhook`. McLeod, DAT, and Truckstop are not v1 providers.
+
+## 10. Agents and workflows (PLANNED)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/agents` | GET | List agents with enabled state, version, and per-tenant configuration |
+| `/agents/:key` | GET | One agent: description, tools, approval gates, usage and cost |
+| `/agents/:key` | PATCH | Enable, disable, or configure an agent (Owner only) |
+| `/agents/:key/executions` | GET | Execution history for an agent |
+| `/agent-executions/:id` | GET | One execution: steps, tool calls, LLM usage, cost, interrupts, result |
+| `/workflows/:id/cancel` | POST | Cancel a running workflow execution |
+
+Agent configuration covers: enabled/disabled, approval policy per action category, cost budget, model selection where offered. Disabling an agent stops new runs; in-flight runs finish or are cancelled by a human.
+
+## 11. Activity, notifications, and analytics (PLANNED)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/activity` | GET | Activity feed: agent actions, completed workflows, pending tasks, exceptions, human interventions, timestamps |
+| `/audit-logs` | GET | Audit log, filter by `actor_id`, `action`, `subject_type`, `from`, `to` (Owner and Platform Admin only) |
+| `/notifications` | GET | List notifications for the current user |
+| `/notifications/:id/read` | POST | Mark a notification read |
+| `/analytics/overview` | GET | Dashboard aggregates: active, completed, delayed loads; missing documents; pending approvals; invoice status; outstanding payments; agent activity; exceptions |
+| `/analytics/loads` | GET | Load volume, completion, and delay aggregates |
+| `/analytics/invoices` | GET | Invoice and payment aggregates, including aging |
+| `/analytics/agents` | GET | Per-agent execution counts, success rate, cost |
+
+Analytics endpoints return aggregates computed from real data. They never return fabricated or placeholder figures. An empty tenant returns zeros and empty series, stated as such.
+
+## 12. Subscriptions and usage (PLANNED)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/subscriptions/me` | GET | Current plan, status, period, price |
+| `/usage` | GET | Usage for the current period: agent executions, documents processed, LLM tokens, API requests, storage |
+| `/usage/costs` | GET | Cost breakdown per agent and per workflow (Owner only) |
+
+## 13. Webhooks out (PLANNED)
+
+Tenants can register outbound webhook endpoints to receive events (`load.approved`, `invoice.submitted`, `payment.received`, `exception.created`, `approval.requested`). Outbound webhooks are signed with a per-tenant secret, retried with backoff, and delivered at most once per attempt with idempotency keys. This is a Phase 2 feature; it is listed here so the event names are stable from the start.
+
+## 14. Versioning and deprecation
+
+- The API is versioned in the URL (`/v1`). Backward-compatible additions (new fields, new endpoints) do not require a new version.
+- Breaking changes require a new version and a migration note. The old version is supported for at least 90 days after the new version is announced, and the deprecation is communicated in the changelog and in a `Deprecation` response header.

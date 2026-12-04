@@ -1,0 +1,12 @@
+ACME FREIGHT BROKERS LLC - RATE CONFIRMATION (SYNTHETIC TEST FIXTURE)
+Load Number: RC-12345
+Broker: ACME Freight Brokers LLC
+Pickup: Dallas, TX on 2026-12-10 at 08:00
+Delivery: Atlanta, GA on 2026-12-12 at 14:00
+Rate: $2,450.00 line haul, $150.00 fuel surcharge, total $2,600.00
+Commodity: Paper products
+Weight: 42000 lbs
+Pieces: 22
+Equipment: Dry Van 53ft
+Special instructions: Driver must call 1 hour before delivery.
+Payment terms: Net 30

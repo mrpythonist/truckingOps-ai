@@ -86,7 +86,7 @@ describe('agent management', () => {
     expect(missing.status).toBe(404);
   });
 
-  it('execution history and versions are honestly empty before any run', async () => {
+  it('execution history is honestly empty before any run; load_intake has its released 0.4.1 version', async () => {
     const org = await registerOrg('agents-empty');
     const execs = await request(app)
       .get('/v1/agents/load_intake/executions')
@@ -98,7 +98,10 @@ describe('agent management', () => {
       .get('/v1/agents/load_intake/versions')
       .set('Authorization', `Bearer ${org.access_token}`);
     expect(versions.status).toBe(200);
-    expect(versions.body.data).toEqual([]);
+    // Migration 019 released load-intake 0.4.1; other agents have no versions yet.
+    expect(versions.body.data).toHaveLength(1);
+    expect(versions.body.data[0].version).toBe('0.4.1');
+    expect(versions.body.data[0].is_current).toBe(true);
     const missing = await request(app)
       .get('/v1/agent-executions/00000000-0000-0000-0000-000000000000')
       .set('Authorization', `Bearer ${org.access_token}`);

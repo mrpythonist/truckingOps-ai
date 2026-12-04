@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { query, queryOne, withTransaction } from '../../db';
@@ -8,6 +9,7 @@ import { tenantContext } from '../../middleware/tenant';
 import { validateBody } from '../../middleware/validate';
 import { audit } from '../../services/auditService';
 import { createNotification } from '../../services/notificationService';
+import { checkDateOrder, checkRateArithmetic } from './loads';
 
 /**
  * Approval Center (v0.3.4): pending approvals, detail with the subject
@@ -233,6 +235,138 @@ const decideSchema = z.object({
   note: z.string().max(2000).optional(),
 });
 
+/**
+ * Whitelisted load fields a human may correct when approving with edits
+ * (v0.4.4). Anything outside this list is rejected: the approval payload
+ * is not a free-form load editor. Association ids must belong to the
+ * caller's organization. Rate arithmetic and date order are re-checked on
+ * the merged values, exactly as on load creation.
+ */
+const loadEditsSchema = z
+  .object({
+    commodity: z.string().max(500).nullable().optional(),
+    weight_lbs: z.number().int().positive().nullable().optional(),
+    pieces: z.number().int().positive().nullable().optional(),
+    equipment_type: z.string().max(200).nullable().optional(),
+    pickup_date: z.string().datetime({ offset: true }).nullable().optional(),
+    delivery_date: z.string().datetime({ offset: true }).nullable().optional(),
+    line_haul_cents: z.number().int().nonnegative().nullable().optional(),
+    fuel_surcharge_cents: z.number().int().nonnegative().nullable().optional(),
+    accessorial_cents: z.number().int().nonnegative().nullable().optional(),
+    total_rate_cents: z.number().int().nonnegative().nullable().optional(),
+    currency: z.string().length(3).nullable().optional(),
+    payment_terms_days: z.number().int().positive().nullable().optional(),
+    broker_id: z.string().uuid().nullable().optional(),
+    customer_id: z.string().uuid().nullable().optional(),
+    driver_id: z.string().uuid().nullable().optional(),
+    truck_id: z.string().uuid().nullable().optional(),
+  })
+  .strict();
+
+type LoadEdits = z.infer<typeof loadEditsSchema>;
+
+const ASSOCIATION_TABLES: Record<string, string> = {
+  broker_id: 'brokers',
+  customer_id: 'customers',
+  driver_id: 'drivers',
+  truck_id: 'trucks',
+};
+
+async function applyLoadEdits(
+  client: PoolClient,
+  organizationId: string,
+  loadId: string,
+  edits: LoadEdits,
+): Promise<Record<string, unknown>> {
+  for (const [field, table] of Object.entries(ASSOCIATION_TABLES)) {
+    const value = edits[field as keyof LoadEdits];
+    if (typeof value === 'string') {
+      const row = await client.query(
+        `SELECT id FROM ${table} WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL`,
+        [value, organizationId],
+      );
+      if (row.rowCount === 0) {
+        throw validationError(`${field} does not belong to this organization`);
+      }
+    }
+  }
+  const current = await client.query(
+    `SELECT pickup_date, delivery_date, line_haul_cents, fuel_surcharge_cents,
+            accessorial_cents, total_rate_cents
+     FROM loads WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL`,
+    [loadId, organizationId],
+  );
+  if (current.rowCount === 0) throw notFound('Load not found');
+  const row = current.rows[0] as Record<string, unknown>;
+  const merged = { ...row, ...edits };
+  checkDateOrder(
+    (merged.pickup_date ?? null) as string | Date | null,
+    (merged.delivery_date ?? null) as string | Date | null,
+  );
+  checkRateArithmetic(
+    (merged.line_haul_cents ?? null) as number | null,
+    (merged.fuel_surcharge_cents ?? null) as number | null,
+    (merged.accessorial_cents ?? null) as number | null,
+    (merged.total_rate_cents ?? null) as number | null,
+  );
+  const fields: string[] = [];
+  const params: unknown[] = [];
+  const set = (sql: string, value: unknown): void => {
+    params.push(value);
+    fields.push(`${sql} = $${params.length}`);
+  };
+  for (const [key, value] of Object.entries(edits)) {
+    set(key, value);
+  }
+  if (fields.length === 0) return row;
+  params.push(loadId);
+  const updated = await client.query(
+    `UPDATE loads SET ${fields.join(', ')}, updated_at = now()
+     WHERE id = $${params.length} RETURNING *`,
+    params,
+  );
+  return updated.rows[0] as Record<string, unknown>;
+}
+
+/**
+ * Apply an approved rate revision (v0.4.4): the pipeline stored the new
+ * rate on a versioned `rate_confirmations` row but left the load's own
+ * columns untouched. Approving the `load_change` applies those columns.
+ * The load status is deliberately NOT touched here: the load's own
+ * `load_draft` approval still decides whether it becomes approved.
+ */
+async function applyRateRevision(
+  client: PoolClient,
+  organizationId: string,
+  loadId: string,
+  payload: Record<string, unknown>,
+): Promise<void> {
+  const fields = payload.extracted_fields as Record<string, unknown> | undefined;
+  if (!fields) return;
+  const fuel = (fields.fuel_surcharge_cents as number | null) ?? 0;
+  const accessorial = (fields.accessorial_cents as number | null) ?? 0;
+  const total = fields.total_rate_cents as number | null;
+  const lineHaul =
+    (fields.line_haul_cents as number | null) ??
+    (total !== null ? Math.max(0, total - fuel - accessorial) : null);
+  await client.query(
+    `UPDATE loads SET line_haul_cents = $1, fuel_surcharge_cents = $2,
+       accessorial_cents = $3, total_rate_cents = $4, currency = $5,
+       payment_terms_days = $6, updated_at = now()
+     WHERE id = $7 AND organization_id = $8 AND deleted_at IS NULL`,
+    [
+      lineHaul,
+      fuel,
+      accessorial,
+      total,
+      (fields.currency as string | null) ?? 'USD',
+      (fields.payment_terms_days as number | null) ?? null,
+      loadId,
+      organizationId,
+    ],
+  );
+}
+
 approvalsRouter.post(
   '/approvals/:id/decide',
   requirePermission('approvals:decide'),
@@ -254,26 +388,55 @@ approvalsRouter.post(
       throw conflict(`Approval has already been decided (${approval.status}).`);
     }
     const orgId = req.user!.organization_id;
+    // For load subjects, an 'edited' decision must carry whitelisted,
+    // valid edits; anything else is rejected before the decision lands.
+    let loadEdits: LoadEdits | null = null;
+    const isLoadSubject =
+      approval.subject_type === 'load_draft' || approval.subject_type === 'load_change';
+    if (body.decision === 'edited' && isLoadSubject) {
+      const parsed = loadEditsSchema.safeParse(body.edits ?? {});
+      if (!parsed.success) {
+        throw validationError(
+          `Invalid load edits: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
+        );
+      }
+      loadEdits = parsed.data;
+    }
     const result = await withTransaction(async (client) => {
       const decided = await client.query(
         `UPDATE approvals SET status = $1, decided_by = $2, decision = $3,
              edits = $4, decided_at = now(), updated_at = now()
-         WHERE id = $5 RETURNING id, status, decided_at`,
+         WHERE id = $5 RETURNING id, status, decision, decided_at`,
         [
           body.decision,
           req.user!.id,
-          body.note ?? null,
+          body.decision,
           body.edits ? JSON.stringify(body.edits) : null,
           approval.id,
         ],
       );
+      let rateRevisionApplied = false;
       if (body.decision === 'approved' || body.decision === 'edited') {
-        if (approval.subject_type === 'load_draft' || approval.subject_type === 'load_change') {
+        if (approval.subject_type === 'load_draft') {
+          if (loadEdits) {
+            await applyLoadEdits(client, orgId, approval.subject_id, loadEdits);
+          }
           await client.query(
             `UPDATE loads SET status = 'approved', approved_by = $1, approved_at = now(), updated_at = now()
              WHERE id = $2 AND organization_id = $3 AND status IN ('draft', 'pending_approval')`,
             [req.user!.id, approval.subject_id, orgId],
           );
+        } else if (approval.subject_type === 'load_change') {
+          const payload = (approval.payload ?? {}) as Record<string, unknown>;
+          if (payload.kind === 'rate_revision') {
+            await applyRateRevision(client, orgId, approval.subject_id, payload);
+            rateRevisionApplied = true;
+          }
+          if (loadEdits) {
+            await applyLoadEdits(client, orgId, approval.subject_id, loadEdits);
+          }
+          // No status change: the load's own load_draft approval decides
+          // whether it becomes approved.
         } else if (
           approval.subject_type === 'invoice_draft' ||
           approval.subject_type === 'invoice_submission'
@@ -317,14 +480,27 @@ approvalsRouter.post(
             [approval.workflow_execution_id, orgId],
           );
         }
-        return { decided: decided.rows[0], exception_id: exception.rows[0].id as string };
+        return {
+          decided: decided.rows[0],
+          exception_id: exception.rows[0].id as string,
+          rate_revision_applied: false,
+          applied_edits: null,
+        };
       }
-      return { decided: decided.rows[0], exception_id: null as string | null };
+      return {
+        decided: decided.rows[0],
+        exception_id: null as string | null,
+        rate_revision_applied: rateRevisionApplied,
+        applied_edits: loadEdits,
+      };
     });
     await auditAction(req, 'approval.decide', 'approval', approval.id, {
       decision: body.decision,
       subject_type: approval.subject_type,
       exception_id: result.exception_id,
+      note: body.note ?? null,
+      applied_edits: loadEdits,
+      rate_revision_applied: result.rate_revision_applied,
     });
     if (result.exception_id) {
       // A rejection creates an exception; the Owners are notified in-app

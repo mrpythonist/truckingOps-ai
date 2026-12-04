@@ -1,0 +1,14 @@
+RATE CONFIRMATION (SYNTHETIC TEST FIXTURE)
+BlueLine Logistics, Inc.
+Load # 77881
+Rate Con #: BL-77881-A
+Pick Up: Chicago, IL - 2026-12-11 09:30
+Deliver To: Columbus, OH - 2026-12-12 16:00
+Line Haul: $1,800.00
+Fuel Surcharge: $120.00
+Total Rate: $1,920.00
+Commodity: Auto parts
+Weight: 38,000 lbs
+Pieces: 14
+Equipment: Reefer 53ft
+Payment Terms: Net 15

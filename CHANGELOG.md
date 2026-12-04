@@ -2,6 +2,150 @@
 
 All notable changes to TruckingOps AI are documented here. The format is based on Keep a Changelog. Versioning follows semantic versioning: PATCH for bug fixes and small improvements, MINOR for backward-compatible features, MAJOR for breaking architectural or API changes.
 
+## [0.4.5] - 2026-12-04
+
+### Added
+
+- Load-intake measurements (`apps/api/scripts/measure-load-intake.ts`, `npm run measure:load-intake`, `docs/load-intake-measurements.json`, `docs/LOAD_INTAKE_MEASUREMENTS.md`): field-level accuracy, processing time, and cost measured on the synthetic fixture set. Measured: 119/119 fields correct (100%) across 7 fixtures (6 PDFs + 1 OCR image); text PDFs ~16–34 ms (median ~20 ms), OCR ~1.0 s median; overall median 20.1 ms, max 1,541.9 ms. LLM cost $0.00/load, 0 tokens/load (deterministic extractor; asserted in tests via `agent_executions` cost columns). Infrastructure cost is not measured and is not claimed.
+- Test battery (`apps/api/tests/loadIntakeBattery.test.ts`, 5 tests): missing-field draft as `needs_review` with gaps visible; wrong-dates draft with `inconsistent_dates` flagged and dates stored as extracted (never auto-corrected); same load number from a different broker treated as a revision (version 2, one load); blank PDF fails honestly; image rate confirmation drafts via real OCR (load 77881, $1,920.00).
+- Measurement tests (`apps/api/tests/loadIntakeMeasurements.test.ts`, 3 tests): every scored field correct on all fixture PDFs and on the OCR image; end-to-end pipeline cost is 0 tokens / 0 cents.
+- Shared test helper `insertMessageWithAttachment` moved into `apps/api/tests/helpers.ts` (was duplicated in the pipeline test).
+
+### Verified in this release
+
+- Full API suite passes (123/123), shared 3/3, agents 13/13, typecheck, ESLint and Prettier clean, `next build` passes (29 routes).
+- Measurement script re-run cleanly: 119/119 fields, numbers above.
+
+### Known limitations
+
+- 100% accuracy is on 7 synthetic documents in two known layouts. Real broker rate confirmations vary far more; accuracy on arbitrary broker PDFs is unmeasured and no held-out real-document set exists.
+- `pickup_time`, `delivery_time`, and `rate_con_number` are extracted but unscored (`expected.json` has no expected values for them).
+- `needs_review` drafts are created for error-severity validation issues that are not blocking (wrong dates, rate mismatch); only `invalid` and suspicious content block drafting. Deliberate design, recorded in `docs/LOAD_INTAKE_MEASUREMENTS.md`.
+- **Pilot acceptance testing is BLOCKED (Aqib-only): needs a real customer pilot. Left unchecked, not complete.** The measurements above are on synthetic fixtures only and are not a substitute for pilot acceptance.
+
+## [0.4.4] - 2026-12-04
+
+### Added
+
+- Load-intake pipeline (`services/loadIntakePipeline.ts`, `POST /v1/load-intake/process/:messageId`, BullMQ job `load-intake.process`): processes one synced email message end to end — extract text (real `pdftotext` / `tesseract`), deterministic rules extraction, validation, then either a draft load (status `pending_approval`) with a version-1 `rate_confirmations` row and a `load_draft` approval, or a revised rate confirmation (new version + `load_change` approval) when the load number already exists. The approval payload carries the extracted fields, per-field confidence, overall confidence, uncertain fields (< 0.8), source-document metadata, validation outcome/issues, and whether the broker name matched an existing broker. Each run also writes a `workflow_executions` row (`awaiting_approval`) and an `agent_executions` row for the load-intake agent, audits the outcome, and notifies organization Owners. Broker names are matched case-insensitively against existing brokers; an unmatched broker leaves `broker_id` null for the approver to assign.
+- Approval decide now applies edits (v0.4.4): an `edited` decision on a `load_draft` / `load_change` applies a whitelisted set of load fields (commodity, weight, pieces, equipment, dates, rate components, currency, payment terms, broker/customer/driver/truck ids) after re-checking rate arithmetic and date order on the merged values; unknown fields are rejected and association ids must belong to the caller's organization. Approving a `load_change` with payload kind `rate_revision` applies the new rate to the load's columns; it does NOT change the load status (the load's own `load_draft` approval still decides that). The response reports `applied_edits` and `rate_revision_applied`.
+- Web: the approval detail page renders the extracted fields in a table with per-field confidence and uncertain fields highlighted, plus validation issues, source-document metadata, the revision notice, and a link to the load. The load detail page marks the source document in its document list.
+- Docs: `docs/LOAD_INTAKE_PIPELINE.md`.
+
+### Fixed
+
+- Approval history bug (Phase 2): the decide handler stored the decision *note* in the `approvals.decision` column instead of the decision itself, so decided approvals showed `decision: null` in history. The column now stores `approved` / `edited` / `rejected`; the note is kept in the audit entry.
+
+### Verified in this release
+
+- Pipeline tests pass (`apps/api/tests/loadIntakePipeline.test.ts`, 9 tests): full draft flow from the mock sync (load `pending_approval`, rate confirmation v1, approval with payload, stops, linked document, trace rows, message marked `processed`); idempotent re-run returns the existing draft; duplicate email skipped; attachment-less message skipped; revised rate con creates version 2 + `load_change` approval without touching the load, and approving that change applies the new rate while the load stays `pending_approval`; embedded-instruction document is blocked with a high-severity `compliance_flag` exception and no draft; unsupported attachment and invalid extraction create no draft; approve with MFA records `decision: 'approved'`; approve-with-edits applies whitelisted fields and rejects unknown broker / rate mismatch / unknown field; reject creates an exception and leaves the load `pending_approval`; approval history lists the decided approval.
+- Full API suite passes (115/115), shared 3/3, agents 13/13, typecheck, ESLint and Prettier clean, `next build` passes (29 routes).
+
+### Known limitations
+
+- No database change in this version, so no migration: the pipeline reuses the Phase 0/1 tables (`email_messages`, `email_attachments`, `documents`, `document_extractions`, `loads`, `load_stops`, `rate_confirmations`, `approvals`, `workflow_executions`, `agent_executions`, `exceptions`).
+- The pipeline is triggered per message (`POST /v1/load-intake/process/:messageId`) or by enqueueing a `load-intake.process` job; email sync does NOT auto-enqueue it yet — that wiring is a follow-up, so a synced rate confirmation waits until someone (or a job) processes it.
+- A rejected draft stays `pending_approval` with no pending approval: a human edits it via `PATCH /v1/loads/:id` or cancels it. Rejection does not move the load to `exception`.
+- No live Gmail/Outlook account is connected (unchanged from v0.4.0): the pipeline runs over mock/synced messages only. Live connection remains BLOCKED/Aqib-only.
+
+### Security review
+
+- Embedded instructions in a document are treated as data only: the pipeline hard-stops (`suspicious_content_blocked`), records a high-severity `compliance_flag` exception, and creates no draft — verified by test against the `rc-injection` fixture (test data only, never followed).
+- Tenant scoping is enforced at every step (message, attachments, broker match, load, approval); cross-tenant processing returns 404 via the message lookup.
+- `edited` decisions cannot change a load's status, idempotency key, or source document: those fields are outside the whitelist, and unknown edit keys are rejected.
+
+## [0.4.3] - 2026-12-04
+
+### Added
+
+- Load Management (`apps/api/src/routes/v1/loads.ts`, mounted at `/v1/loads`): `GET /v1/loads` (filters status, broker/driver/truck, load number, from/to, free-text search over load number / commodity / broker; pagination), `POST /v1/loads` (manual create as `draft`, org-validated broker/driver/truck/customer associations, rate-arithmetic and date-order checks, inserts pickup + delivery stops, writes a version-1 `rate_confirmations` row when a rate is given, audit `load.created`), `GET /v1/loads/:id` (stops, current rate confirmation, documents), `PATCH /v1/loads/:id` (only while `draft` / `pending_approval` / `exception`, else 409; upserts stops; audit `load.updated`), `POST /v1/loads/:id/status` (enforced transition map: draft → pending_approval / cancelled, approved → dispatched, dispatched → picked_up → in_transit → delivered → invoiced → paid, exception → draft / cancelled; `pending_approval → approved` is refused with a 409 that points at the Approval Center — approval only happens there, with MFA), `POST /v1/loads/:id/cancel` (also cancels running workflow executions), `GET/POST /v1/loads/:id/stops`, `GET /v1/loads/:id/duplicates`, `GET /v1/loads/:id/activity` (audit log + approvals for the load).
+- Web: `/loads` (list with status filter and search) and `/loads/[id]` (detail with associations, stops, rate, documents, low-confidence field warning, status buttons, history), linked from PortalNav.
+- Security review: every endpoint is tenant-scoped by `organization_id` (verified by cross-tenant 404/empty-list tests); association IDs are validated against the caller's organization (unknown broker → 400); no new tables, so no migration; rate and date checks run on both create and edit; the status endpoint cannot approve a load (that path stays behind the Approval Center's MFA step-up).
+
+### Verified in this release
+
+- Load tests pass (`apps/api/tests/loads.test.ts`, 9 tests): create with stops + rate confirmation and read-back; unknown association / wrong dates / mismatched rate / missing total → 400; list filters and search; edit draft + history records `load.created` / `load.updated`; edit of an approved load → 409; full dispatch lifecycle draft → pending_approval → (approve refused) → approved → dispatched → picked_up → in_transit → delivered → invoiced → paid; cancel cancels running workflow executions; stops management; duplicate-load lookup; cross-tenant isolation.
+- Full API suite passes (106/106), shared 3/3, agents 13/13, typecheck, ESLint and Prettier clean, `next build` passes (29 routes, including `/loads` and `/loads/[id]`).
+
+### Known limitations
+
+- No database change in this version, so no migration: load management reuses the Phase 0 `loads`, `load_stops`, `rate_confirmations`, and `audit_logs` tables.
+- Manual creation is a fallback for phoned-in loads; the agent pipeline that drafts loads from email (v0.4.4) reuses these endpoints and the same status rules.
+- A revised rate confirmation still creates a new load on manual entry; automatic revision matching is v0.4.4 pipeline work.
+
+## [0.4.2] - 2026-12-04
+
+### Added
+
+- Load Validation (`services/loadValidation.ts`, `POST /v1/load-intake/validate`): structured zod schemas (shared with the extractor), required-field checks, real-calendar-date validation, consistency checks (delivery not before pickup; line haul + fuel + accessorial must equal total), duplicate-load detection (same load number in the organization, with the existing load's status and broker), duplicate-document detection (same SHA-256, excluding the same document), missing-information flags for recommended fields, per-field low-confidence flags (< 0.8), and suspicious-content surfacing. Outcomes: `valid`, `needs_review`, or `invalid` (missing required field or unparseable payload). Nothing is auto-corrected: a failed check produces an issue, never a changed value. `record_exceptions: true` writes the issues to the `exceptions` table (mapped onto its types: `missing_field`, `duplicate_candidate`, `document_mismatch`); by default validation is read-only.
+- Agent graph parity: the Python validate node now flags low-confidence fields and carries a severity on every issue (v0.4.1 graph behavior preserved otherwise).
+- Docs: `docs/LOAD_VALIDATION.md`.
+
+### Verified in this release
+
+- Validation tests pass (`apps/api/tests/validation.test.ts`, 14 tests): complete extraction is `valid`; missing recommended fields → `needs_review`; wrong dates → `inconsistent_dates`; injection → `suspicious_content`; rate mismatch; missing required field → `invalid`; impossible date `2026-13-40` → `invalid_format`; schema-invalid weight → `invalid`; low confidence → `low_confidence`; duplicate load and duplicate document detection (same document excluded); exceptions recorded only when asked, with the right types.
+- Full API suite passes (97/97), shared 3/3, agents 13/13, typecheck, ESLint and Prettier clean, `next build` passes.
+
+### Known limitations
+
+- No database change in this version, so no migration: validation reads `loads` and `documents` only.
+- A revised rate confirmation for the same load number is flagged as a duplicate candidate for a human to decide; automatic revision matching (same broker + same dates) is v0.4.4 pipeline work.
+
+## [0.4.1] - 2026-12-04
+
+### Added
+
+- Rate Confirmation Processing (migration `019` adds `loads.source_document_id` / `loads.extraction_confidence` and registers the load-intake agent version `0.4.1`): PDF text extraction via real `pdftotext`, image OCR via real `tesseract` 5.3.4 (installed on this VM and verified on a rendered fixture image), plain-text passthrough, and an honest unsupported-attachment error for anything else (`services/documentText.ts`). Deterministic rules-based structured extraction (`services/rateConExtractor.ts`, mirrored in Python at `apps/agents/load_intake/extractor.py`): broker, load number, rate-con number, pickup/delivery city/state/date/time, line haul / fuel surcharge / accessorial / total (in cents), commodity, weight, pieces, equipment, special instructions, payment terms — every field with a confidence, overall confidence as the mean over the whole schema (missing fields score 0). Embedded instructions in a document are flagged (`suspicious_content`, with the matched patterns) and never followed. `POST /v1/load-intake/extract` (inline content or by `document_id` from a synced email attachment; stores the extraction in `document_extractions`, reuses an existing extraction unless `force: true`).
+- First real LangGraph graph — Load Intake (`apps/agents/load_intake/graph.py`, nodes classify → extract → validate → draft, MemorySaver checkpointer): classifies the mail, extracts with the Python rules extractor, validates required fields / date order / rate arithmetic, and drafts a load payload that always ends in `awaiting_approval` (or `needs_review` when validation issues exist). Non-load mail is skipped honestly; empty text fails honestly. `POST /agents/load-intake/run` runs it over supplied text; `/health` and `/agents` now list `load_intake` 0.4.1.
+- Synthetic fixtures (`tests/fixtures/generate_rate_con_fixtures.py`, re-runnable): 6 rate-confirmation PDFs/texts (two layouts, missing fields, wrong dates, same load number from a different broker, prompt-injection), a rendered PNG for OCR, a blank PDF, a fake zip, and `expected.json` with the field values the extractor must find.
+- Docs: `docs/RATE_CONFIRMATION_EXTRACTION.md`.
+
+### Fixed
+
+- `execFile`'s `input` option does not deliver stdin reliably in this environment (both `pdftotext` and `tesseract` hang waiting for input and are killed by timeout). `documentText.ts` now runs tools via `spawn` with an explicit `child.stdin.end(buffer)`; verified on the fixtures.
+- Money regexes could match a bare comma after "line haul" (`[\d,]+` accepts `,`), returning 0 cents / null. Money groups must now start with a digit (`\d[\d,]*`) in both the TypeScript and Python extractors.
+- Overall extraction confidence was the mean over core fields only, so a document missing commodity/weight still scored 1.0. It is now the mean over the whole schema (missing = 0): rc-1 scores 0.88, rc-3 (missing fields) 0.61.
+- The load-intake graph overwrote an extraction failure with `needs_review` in the draft node; a failed extract now ends the graph at the extract node.
+
+### Verified in this release
+
+- Extraction tests pass (`apps/api/tests/rateCon.test.ts`, 8 tests): rc-1 and rc-2 PDFs match `expected.json` field for field; real tesseract OCR on the rendered PNG recovers load 77881, total $1,920.00, weight 38,000 lbs; missing-field fixture returns nulls with overall confidence 0.61 and status `needs_review`; wrong-dates fixture still extracts (validation is v0.4.2); injection fixture is flagged with `ignore-previous-instructions` + `approve-this-load` and the extracted fields are unchanged; unsupported zip → 400, blank PDF → 400; extraction by `document_id` from a synced email attachment stores and reuses the extraction; cross-tenant 404.
+- Agent tests pass (`apps/agents/test_load_intake.py`, 10 tests + `test_main.py`, 3 tests): extractor matches `expected.json` for all fixtures, graph drafts rc-1 as `awaiting_approval`, wrong dates and injection become `needs_review`, non-load mail is skipped, empty text fails, run endpoint returns the draft.
+- Migration round-trip verified on the test DB (019–018 down, 018–019 up).
+- Full API suite passes (83/83), shared 3/3, agents 13/13, typecheck, ESLint and Prettier clean, `next build` passes.
+
+### Known limitations
+
+- Extraction is rules-based and deterministic; there is no LLM and no API key configured. Unusual broker layouts outside the fixture patterns will extract partially (low confidence, `needs_review`) rather than hallucinate.
+- OCR accuracy was measured only on the one rendered fixture image; real phone photos/scans will vary.
+- The agent service has no database access: duplicate-load detection runs in the API pipeline (v0.4.2), not in the graph.
+
+## [0.4.0] - 2026-12-04
+
+### Added
+
+- Email Integration (migration `018` adds `email_messages`, `email_attachments`, `email_sync_runs`, and the `integrations:view` permission): Gmail OAuth flow (`POST /v1/integrations/:provider/authorize` returns the Google authorization URL with a signed 10-minute state token; `GET /v1/integrations/:provider/callback` exchanges the code and stores tokens encrypted with AES-256-GCM, never plaintext), Microsoft Outlook (Microsoft Graph) client with the same interface, secure token storage (`services/cryptoService.ts`, `v1:<iv>:<ciphertext>:<tag>` format, key derived from `ENCRYPTION_KEY`), poll-based email synchronization via BullMQ (`email.sync` job; runs inline when `QUEUE_ENABLED=false`), attachment retrieval (stored in `email_attachments` with a linked `documents` row, source `email`; interim local storage — Phase 4 moves bytes to object storage), deterministic rules-based email classification (`rate_confirmation` / `bol` / `pod` / `invoice` / `load_related` / `other`, with confidence), duplicate email detection (provider message id first, SHA-256 content hash second — a broker re-sending the same confirmation under a new id is still caught and recorded as a `duplicate` row), and integration health monitoring (`GET /v1/integrations/:provider/health`: connection status, token expiry, last sync run, message counts).
+- Mock email provider (development/tests only, `configuration.mode === 'mock'`, rejected in production) returning three clearly-labelled synthetic messages: a rate confirmation with a real generated PDF attachment, a load-related pickup update, and a content duplicate of the first message.
+- Integrations API (`apps/api/src/routes/v1/integrations.ts`): list/create/get, authorize, disconnect (deletes credentials), sync, health, sync-runs, messages (filter by classification/status/search), message detail with attachments, attachment download (base64).
+- Integrations web page `/integrations` (connect/reconnect, sync now, health and last-sync summary, synced message list) and a PortalNav link.
+- Docs: `docs/EMAIL_INTEGRATION.md` (providers, OAuth, token storage, sync, classification, duplicates, health, Outlook architecture, Gmail verification/CASA status).
+
+### Fixed
+
+- `QUEUE_ENABLED='false'` was coerced to `true` by `z.coerce.boolean()` in `config.ts`; env booleans are now parsed properly (`'false'`/`'0'` → false). This makes the test setup's `QUEUE_ENABLED=false` actually disable the queue, so the email sync endpoint runs inline in tests as intended.
+- The OAuth callback could not be reached inside the `/v1` router: root-mounted v1 routers apply `requireAuth` to every `/v1/*` path. The callback is now mounted at app level ahead of the `/v1` router (`app.get('/v1/integrations/:provider/callback', ...)`); the signed state token is its authentication.
+
+### Verified in this release
+
+- Integration tests pass (`apps/api/tests/integrations.test.ts`, 9 tests): classification unit tests; Gmail authorize URL (readonly scope, offline access, state); OAuth callback against a local stub token server (tokens stored encrypted, plaintext never in the DB, token expiry set, forged state rejected 403); mock sync end-to-end (3 fetched, 2 new, 1 duplicate; re-sync 0 new / 3 duplicates; health and sync-run endpoints; attachment downloads as a real `%PDF-` file; disconnect deletes credentials); tenant isolation; duplicate-integration 409; sync without integration 404.
+- Full API suite passes (75/75), typecheck and ESLint clean, Prettier clean, `next build` passes (28 routes, incl. `/integrations`).
+
+### Known limitations
+
+- No live Gmail or Outlook account is connected: OAuth client IDs are blank in `.env`, and authorize returns an honest 503 until they are set. A live connection needs Aqib's Google/Microsoft account, OAuth consent, and (for Gmail restricted scopes) Google verification plus the annual CASA assessment — BLOCKED/Aqib-only.
+- Attachments live in the database (`email_attachments.content`) until Phase 4 object storage; 10 MB per-attachment cap.
+- The Outlook client is implemented against Microsoft Graph but has never run against a live mailbox (same blocker as Gmail).
+
 ## [0.3.6] - 2026-12-04
 
 ### Added

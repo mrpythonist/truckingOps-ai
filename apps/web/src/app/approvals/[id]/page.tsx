@@ -37,6 +37,65 @@ interface ApprovalDetail {
   }[];
 }
 
+interface LoadDraftPayload {
+  kind?: string;
+  email_message_id?: string;
+  from_address?: string;
+  subject?: string;
+  extracted_fields?: Record<string, unknown>;
+  field_confidence?: Record<string, number>;
+  overall_confidence?: number;
+  uncertain_fields?: string[];
+  source_document?: { id?: string; filename?: string; mime_type?: string; sha256?: string };
+  validation?: { outcome?: string; issues?: { field: string; code: string; message: string }[] };
+  broker_matched?: boolean;
+  line_haul_derived?: boolean;
+  previous_rate_confirmation_version?: number | null;
+  rate_confirmation_version?: number;
+}
+
+function isLoadDraftPayload(payload: unknown): payload is LoadDraftPayload {
+  if (typeof payload !== 'object' || payload === null) return false;
+  const p = payload as Record<string, unknown>;
+  return typeof p.extracted_fields === 'object' && p.extracted_fields !== null;
+}
+
+function money(cents: number | null | undefined): string {
+  if (cents === null || cents === undefined) return '—';
+  return `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  broker_name: 'Broker',
+  load_number: 'Load number',
+  rate_con_number: 'Rate con number',
+  pickup_city: 'Pickup city',
+  pickup_state: 'Pickup state',
+  pickup_date: 'Pickup date',
+  pickup_time: 'Pickup time',
+  delivery_city: 'Delivery city',
+  delivery_state: 'Delivery state',
+  delivery_date: 'Delivery date',
+  delivery_time: 'Delivery time',
+  line_haul_cents: 'Line haul',
+  fuel_surcharge_cents: 'Fuel surcharge',
+  accessorial_cents: 'Accessorial',
+  total_rate_cents: 'Total rate',
+  currency: 'Currency',
+  commodity: 'Commodity',
+  weight_lbs: 'Weight (lbs)',
+  pieces: 'Pieces',
+  equipment_type: 'Equipment',
+  special_instructions: 'Special instructions',
+  payment_terms_days: 'Payment terms (days)',
+};
+
+function formatFieldValue(key: string, value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  if (key.endsWith('_cents') && typeof value === 'number') return money(value);
+  return String(value);
+}
+
 export default function ApprovalDetailPage() {
   const params = useParams();
   const id = params.id as string;
@@ -139,6 +198,10 @@ export default function ApprovalDetailPage() {
       </main>
     );
 
+  const draftPayload = isLoadDraftPayload(approval.payload)
+    ? (approval.payload as LoadDraftPayload)
+    : null;
+
   return (
     <main style={mainStyle}>
       <PortalNav />
@@ -158,6 +221,79 @@ export default function ApprovalDetailPage() {
           {new Date(approval.decided_at).toLocaleString()}
           {approval.decision ? `: ${approval.decision}` : ''}.
         </p>
+      )}
+
+      {draftPayload && (
+        <>
+          <h2>Extracted from the rate confirmation</h2>
+          <p>
+            From {draftPayload.from_address ?? 'unknown sender'}
+            {draftPayload.subject ? ` — “${draftPayload.subject}”` : ''}. Overall confidence{' '}
+            {draftPayload.overall_confidence ?? '—'}; validation:{' '}
+            {draftPayload.validation?.outcome ?? 'unknown'}.
+            {draftPayload.kind === 'rate_revision'
+              ? ` This is a revised rate confirmation (v${draftPayload.rate_confirmation_version}, previous v${draftPayload.previous_rate_confirmation_version ?? '—'}). The load is unchanged until you approve this change.`
+              : ''}
+            {draftPayload.broker_matched === false && (
+              <span style={{ color: '#92400e' }}>
+                {' '}
+                The broker name did not match an existing broker; assign one when approving with
+                edits.
+              </span>
+            )}
+            {draftPayload.line_haul_derived && (
+              <span> Line haul was derived from total minus the other components.</span>
+            )}
+          </p>
+          <table style={{ borderCollapse: 'collapse' }}>
+            <thead>
+              <tr>
+                <th style={{ textAlign: 'left' }}>Field</th>
+                <th style={{ textAlign: 'left' }}>Value</th>
+                <th style={{ textAlign: 'left' }}>Confidence</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(draftPayload.extracted_fields ?? {}).map(([key, value]) => {
+                const confidence = draftPayload.field_confidence?.[key];
+                const uncertain = confidence !== undefined && confidence < 0.8;
+                return (
+                  <tr key={key} style={uncertain ? { background: '#fef3c7' } : undefined}>
+                    <td>{FIELD_LABELS[key] ?? key}</td>
+                    <td>{formatFieldValue(key, value)}</td>
+                    <td>
+                      {confidence ?? '—'}
+                      {uncertain ? ' — verify before approving' : ''}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {(draftPayload.validation?.issues?.length ?? 0) > 0 && (
+            <>
+              <h3>Validation issues</h3>
+              <ul>
+                {draftPayload.validation!.issues!.map((issue, i) => (
+                  <li key={i}>
+                    {issue.field}: {issue.message} ({issue.code})
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {draftPayload.source_document && (
+            <p>
+              Source document: {draftPayload.source_document.filename ?? 'unknown'} (
+              {draftPayload.source_document.mime_type ?? 'unknown type'})
+            </p>
+          )}
+          {approval.subject_id && (
+            <p>
+              <a href={`/loads/${approval.subject_id}`}>View the load</a>
+            </p>
+          )}
+        </>
       )}
 
       <h2>Payload</h2>

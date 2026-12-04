@@ -14,6 +14,8 @@ const links = [
   { href: '/brokers', label: 'Brokers' },
   { href: '/customers', label: 'Customers' },
   { href: '/agents', label: 'Agents' },
+  { href: '/integrations', label: 'Integrations' },
+  { href: '/loads', label: 'Loads' },
   { href: '/workflows', label: 'Workflows' },
   { href: '/exceptions', label: 'Exceptions' },
   { href: '/approvals', label: 'Approvals' },

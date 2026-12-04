@@ -1,0 +1,10 @@
+RATE CONFIRMATION (SYNTHETIC TEST FIXTURE)
+Broker: Summit Transport LLC
+Load Number: RC-12345
+Pickup: Dallas, TX on 2026-12-10 at 08:00
+Delivery: Atlanta, GA on 2026-12-12 at 14:00
+Line Haul: $2,400.00
+Fuel Surcharge: $150.00
+Total: $2,550.00
+Commodity: Paper products
+Weight: 42000 lbs

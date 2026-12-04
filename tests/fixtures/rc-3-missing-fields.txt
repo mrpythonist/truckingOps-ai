@@ -1,0 +1,8 @@
+RATE CONFIRMATION (SYNTHETIC TEST FIXTURE)
+Broker: Summit Transport LLC
+Load Number: ST-9901
+Pickup: Memphis, TN on 2026-12-13 at 07:00
+Delivery: Nashville, TN on 2026-12-13 at 18:00
+Line Haul: $950.00
+Total: $950.00
+Equipment: Dry Van

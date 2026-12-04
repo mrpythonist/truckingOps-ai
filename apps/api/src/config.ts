@@ -1,5 +1,17 @@
 import { z } from 'zod';
 
+/** Parse an env boolean properly: z.coerce.boolean() turns 'false' into true. */
+const envBoolean = (fallback: boolean): z.ZodType<boolean> =>
+  z.preprocess((value) => {
+    if (value === undefined) return fallback;
+    if (typeof value === 'string') {
+      const lower = value.toLowerCase();
+      if (lower === 'true' || lower === '1') return true;
+      if (lower === 'false' || lower === '0') return false;
+    }
+    return value;
+  }, z.boolean()) as z.ZodType<boolean>;
+
 const configSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
@@ -13,7 +25,8 @@ const configSchema = z.object({
   EMAIL_MODE: z.enum(['log', 'smtp']).default('log'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   SENTRY_DSN: z.string().optional(),
-  QUEUE_ENABLED: z.coerce.boolean().default(true),
+  QUEUE_ENABLED: envBoolean(true),
+  AGENTS_BASE_URL: z.string().optional(),
 });
 
 export type Config = z.infer<typeof configSchema>;

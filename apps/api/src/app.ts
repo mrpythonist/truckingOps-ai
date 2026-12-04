@@ -14,6 +14,9 @@ import { contactRouter } from './routes/v1/contact';
 import { dashboardRouter } from './routes/v1/dashboard';
 import { fleetRouter } from './routes/v1/fleet';
 import { healthRouter } from './routes/v1/health';
+import { integrationsRouter, oauthCallbackHandler } from './routes/v1/integrations';
+import { loadIntakeRouter } from './routes/v1/loadIntake';
+import { loadsRouter } from './routes/v1/loads';
 import { workflowsRouter } from './routes/v1/workflows';
 import { organizationsRouter } from './routes/v1/organizations';
 import { supportRouter } from './routes/v1/support';
@@ -35,6 +38,11 @@ export function createApp(): Express {
   // Health is unversioned and unauthenticated.
   app.use('/health', healthRouter);
 
+  // OAuth callback is unauthenticated (signed state token) and must be
+  // mounted ahead of the /v1 router: root-mounted v1 routers apply
+  // requireAuth to every /v1/* path, so it could not live inside /v1.
+  app.get('/v1/integrations/:provider/callback', oauthCallbackHandler);
+
   const v1 = express.Router();
   v1.use(apiRateLimit);
   v1.use('/auth', authRouter);
@@ -45,6 +53,9 @@ export function createApp(): Express {
   v1.use(fleetRouter);
   v1.use('/agents', agentsRouter);
   v1.use('/agent-executions', agentExecutionsRouter);
+  v1.use('/integrations', integrationsRouter);
+  v1.use('/load-intake', loadIntakeRouter);
+  v1.use('/loads', loadsRouter);
   v1.use(workflowsRouter);
   v1.use(approvalsRouter);
   v1.use(activityRouter);

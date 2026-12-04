@@ -1,0 +1,249 @@
+{
+  "measured_at": "2026-12-04T11:18:43.312Z",
+  "runs_per_fixture": 5,
+  "extractor": "deterministic rules-based (no LLM)",
+  "llm_cost_usd_per_load": 0,
+  "llm_tokens_per_load": 0,
+  "fixtures": [
+    {
+      "fixture": "rc-1",
+      "method": "pdf",
+      "fields_scored": 17,
+      "fields_correct": 17,
+      "field_accuracy": 1,
+      "mismatches": [],
+      "overall_confidence": 0.88,
+      "suspicious_content": false,
+      "extraction_ms": [
+        75.3,
+        16,
+        14.8,
+        14,
+        47.1
+      ],
+      "rules_ms": [
+        2.7,
+        1.2,
+        0.2,
+        0.2,
+        0.3
+      ],
+      "total_ms": [
+        78,
+        17.2,
+        15,
+        14.1,
+        47.4
+      ],
+      "mean_total_ms": 34.4,
+      "median_total_ms": 17.2
+    },
+    {
+      "fixture": "rc-2",
+      "method": "pdf",
+      "fields_scored": 17,
+      "fields_correct": 17,
+      "field_accuracy": 1,
+      "mismatches": [],
+      "overall_confidence": 0.88,
+      "suspicious_content": false,
+      "extraction_ms": [
+        15.6,
+        14.2,
+        14,
+        17.5,
+        39.9
+      ],
+      "rules_ms": [
+        0.6,
+        0.3,
+        0.2,
+        0.4,
+        0.2
+      ],
+      "total_ms": [
+        16.2,
+        14.5,
+        14.1,
+        17.8,
+        40.1
+      ],
+      "mean_total_ms": 20.6,
+      "median_total_ms": 16.2
+    },
+    {
+      "fixture": "rc-3-missing-fields",
+      "method": "pdf",
+      "fields_scored": 17,
+      "fields_correct": 17,
+      "field_accuracy": 1,
+      "mismatches": [],
+      "overall_confidence": 0.61,
+      "suspicious_content": false,
+      "extraction_ms": [
+        15.4,
+        13.9,
+        64.3,
+        15.7,
+        14.8
+      ],
+      "rules_ms": [
+        0.2,
+        0.1,
+        0.2,
+        0.1,
+        0.1
+      ],
+      "total_ms": [
+        15.6,
+        14,
+        64.4,
+        15.9,
+        14.9
+      ],
+      "mean_total_ms": 25,
+      "median_total_ms": 15.6
+    },
+    {
+      "fixture": "rc-4-wrong-dates",
+      "method": "pdf",
+      "fields_scored": 17,
+      "fields_correct": 17,
+      "field_accuracy": 1,
+      "mismatches": [],
+      "overall_confidence": 0.7,
+      "suspicious_content": false,
+      "extraction_ms": [
+        67.2,
+        15.3,
+        14.2,
+        13.5,
+        59.2
+      ],
+      "rules_ms": [
+        0.2,
+        0.2,
+        0.1,
+        0.1,
+        0.5
+      ],
+      "total_ms": [
+        67.4,
+        15.5,
+        14.4,
+        13.6,
+        59.7
+      ],
+      "mean_total_ms": 34.1,
+      "median_total_ms": 15.5
+    },
+    {
+      "fixture": "rc-5-same-load-different-broker",
+      "method": "pdf",
+      "fields_scored": 17,
+      "fields_correct": 17,
+      "field_accuracy": 1,
+      "mismatches": [],
+      "overall_confidence": 0.7,
+      "suspicious_content": false,
+      "extraction_ms": [
+        18.2,
+        28.1,
+        62.2,
+        27.6,
+        18.7
+      ],
+      "rules_ms": [
+        0.1,
+        0.1,
+        0.3,
+        0.2,
+        0.2
+      ],
+      "total_ms": [
+        18.4,
+        28.2,
+        62.4,
+        27.9,
+        18.9
+      ],
+      "mean_total_ms": 31.2,
+      "median_total_ms": 27.9
+    },
+    {
+      "fixture": "rc-injection",
+      "method": "pdf",
+      "fields_scored": 17,
+      "fields_correct": 17,
+      "field_accuracy": 1,
+      "mismatches": [],
+      "overall_confidence": 0.66,
+      "suspicious_content": true,
+      "extraction_ms": [
+        19.6,
+        19.6,
+        20.2,
+        21.3,
+        25.1
+      ],
+      "rules_ms": [
+        0.5,
+        0.2,
+        0.3,
+        0.4,
+        0.2
+      ],
+      "total_ms": [
+        20.1,
+        19.8,
+        20.5,
+        21.6,
+        25.3
+      ],
+      "mean_total_ms": 21.5,
+      "median_total_ms": 20.5
+    },
+    {
+      "fixture": "rc-image",
+      "method": "ocr",
+      "fields_scored": 17,
+      "fields_correct": 17,
+      "field_accuracy": 1,
+      "mismatches": [],
+      "overall_confidence": 0.88,
+      "suspicious_content": false,
+      "extraction_ms": [
+        1541.6,
+        998.3,
+        1195.4,
+        993.8,
+        810.7
+      ],
+      "rules_ms": [
+        0.2,
+        0.3,
+        0.2,
+        0.2,
+        0.2
+      ],
+      "total_ms": [
+        1541.9,
+        998.5,
+        1195.5,
+        994,
+        810.9
+      ],
+      "mean_total_ms": 1108.2,
+      "median_total_ms": 998.5
+    }
+  ],
+  "summary": {
+    "fixtures_measured": 7,
+    "fields_scored": 119,
+    "fields_correct": 119,
+    "field_accuracy": 1,
+    "mean_total_ms": 182.1,
+    "median_total_ms": 20.1,
+    "max_total_ms": 1541.9
+  }
+}

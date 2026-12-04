@@ -7,7 +7,7 @@ describe('migrations and seed data', () => {
     await closeTestResources();
   });
 
-  it('all seventeen migrations are applied', async () => {
+  it('all nineteen migrations are applied', async () => {
     const rows = await query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version`,
     );
@@ -29,6 +29,8 @@ describe('migrations and seed data', () => {
       '015',
       '016',
       '017',
+      '018',
+      '019',
     ]);
   });
 
@@ -78,6 +80,9 @@ describe('migrations and seed data', () => {
       'support_tickets',
       'support_ticket_messages',
       'internal_notes',
+      'email_messages',
+      'email_attachments',
+      'email_sync_runs',
     ];
     const rows = await query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`,
@@ -100,7 +105,7 @@ describe('migrations and seed data', () => {
       'Safety',
     ]);
     const perms = await query<{ key: string }>(`SELECT key FROM permissions`);
-    expect(perms.length).toBe(37);
+    expect(perms.length).toBe(38);
     const agents = await query<{ key: string }>(`SELECT key FROM agents`);
     expect(agents.length).toBe(8);
     const workflows = await query<{ key: string }>(`SELECT key FROM workflows`);

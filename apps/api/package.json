@@ -44,6 +44,7 @@
     "db:seed": "tsx src/db/seed-cli.ts",
     "dev": "tsx watch src/index.ts",
     "lint": "eslint --ext .ts src tests",
+    "measure:load-intake": "tsx --env-file=../../.env scripts/measure-load-intake.ts",
     "start": "node dist/index.js",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -123,7 +123,7 @@ npm run dev --workspace=@truckingops/api    # API on :3001
 npm run dev --workspace=@truckingops/web    # web app on :3000
 ```
 
-Run the tests: `npm run test --workspace=@truckingops/api` (27 tests, real PostgreSQL + Redis) and `npm run test --workspace=@truckingops/shared`. Agent service: `cd apps/agents && python -m pytest -q`. Full detail in [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md).
+Run the tests: `npm run test --workspace=@truckingops/api` (66 tests, real PostgreSQL + Redis) and `npm run test --workspace=@truckingops/shared`. Agent service: `cd apps/agents && python -m pytest -q`. Full detail in [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md).
 
 ## Documentation
 

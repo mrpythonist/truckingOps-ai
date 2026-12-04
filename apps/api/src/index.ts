@@ -1,3 +1,4 @@
+import './loadEnv';
 import { createApp } from './app';
 import { config } from './config';
 import { closePool } from './db';

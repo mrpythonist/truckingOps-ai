@@ -117,6 +117,42 @@ REDIS_URL=redis://127.0.0.1:6379
 - `redis-cli PING` -> `PONG`; `INFO server` -> `redis_version:7.0.15`,
   `tcp_port:6379`
 
+## VM replacement 2026-12-04 — re-provisioning
+
+The VM was replaced on 2026-12-04 (PostgreSQL data directory dated
+05:17 UTC, after the 07:40 run). Everything under `~` survived (working
+copy, `.env`, `node_modules`, the agent venv). Everything outside `~`
+did not: the PostgreSQL data directory (`/var/lib/postgresql`), the
+low-memory config in `/etc/postgresql`, and the Redis config in
+`/etc/redis` were all reset to package defaults. Symptoms: `psql -U
+truckingops` failed with password authentication (the role did not
+exist), `SHOW shared_buffers` returned 128MB, Redis was not running.
+
+Re-provisioning (same day, ~10:50 PKT) repeated the steps above:
+
+1. `pg_ctlcluster 16 main start` and `redis-server /etc/redis/redis.conf`.
+2. Re-created `/etc/postgresql/16/main/conf.d/truckingops-lowmem.conf`
+   and restarted the cluster (`shared_buffers` needs a restart, not a
+   reload); verified 64MB / 2MB.
+3. Re-created the role and both databases from the password in `.env`
+   (script: goal workspace
+   `hidden_files/reprovision-2026-12-04.py`; the password is never
+   printed or stored anywhere else).
+4. Redis: `CONFIG SET maxmemory 64mb`, `CONFIG SET maxmemory-policy
+   noeviction`, `CONFIG REWRITE`.
+5. Re-applied migrations 001–010 on `truckingops_dev` (`npm run
+   db:migrate`) and verified the seed (`npm run db:seed`).
+6. Re-ran all Phase 1 tests: API 27/27, shared 3/3, agents 3/3 — all
+   pass on the fresh databases.
+
+A fix landed during this re-provisioning: the API entry points did not
+load the repo-root `.env` (only the test harness did), so the documented
+`npm run db:migrate` / `npm run dev` steps failed with "Invalid
+configuration" unless the shell already had the variables.
+`apps/api/src/loadEnv.ts` now loads `.env` (existing shell variables
+win); it is imported first by `src/index.ts`, `src/db/migrate-cli.ts`,
+and `src/db/seed-cli.ts`. See CHANGELOG [0.3.0].
+
 ## Notes / limitations
 
 - No live Postgres migration or integration test has been run yet — that is

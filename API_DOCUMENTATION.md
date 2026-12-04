@@ -51,7 +51,9 @@ Status: **PLANNED. No endpoint in this document is implemented.** Phase 0 produc
 
 Authorization is role-based. Roles in v1: Owner, Dispatcher, Office/AR Clerk, Safety, Platform Admin. Permission keys are checked on every endpoint, not just role names. Examples: `loads:approve` is required to approve a load draft; `invoices:submit` is required to submit an invoice; `integrations:manage` is required to connect or disconnect an integration. A Dispatcher can view loads and drivers but cannot approve invoices or see payment detail by default. A Safety user can view compliance flags but cannot see financial surfaces. The full permission matrix is defined during Phase 1 implementation and recorded here when it exists; the roles above are the design, not a delivered matrix.
 
-## 3. Tenants, users, and fleet (PLANNED)
+## 3. Tenants, users, and fleet (implemented v0.2.4 and v0.3.1, except where noted)
+
+Implemented: organization profile, user invite/list/role-change/deactivate, and full CRUD for fleets, trucks, trailers, drivers, brokers, and customers. Not yet implemented: `GET /roles`, `GET /users/:id` and generic `PATCH /users/:id` (role changes use `PATCH /users/:id/role`), and `GET /drivers/:id/documents` (Phase 4, with documents).
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -120,7 +122,7 @@ Upload limits (planned): maximum file size 25 MB per file; allowed types PDF, PN
 
 Invoice statuses: `draft`, `pending_approval`, `approved`, `submitted`, `sent`, `due`, `overdue`, `paid`, `disputed`, `void`. The due-date clock starts at invoice submission (or POD receipt where the contract says so), never at delivery alone.
 
-## 7. Approvals (PLANNED)
+## 7. Approvals (implemented v0.3.4; document previews in Phase 4, timed auto-escalation in Phase 3)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -131,7 +133,7 @@ Invoice statuses: `draft`, `pending_approval`, `approved`, `submitted`, `sent`, 
 
 Rules: an approval is for a specific payload version. Approving an edited draft approves the edited version, and the edits are stored. Rejecting an approval creates an exception for the workflow to handle. Approval decisions are immutable once recorded.
 
-## 8. Exceptions (PLANNED)
+## 8. Exceptions (implemented v0.3.3; creation is by agents/system in Phase 3+)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -156,7 +158,7 @@ Rules: an approval is for a specific payload version. Approving an edited draft 
 
 Providers in v1: `gmail`, `outlook`, `quickbooks`, `samsara`, `motive`, `webhook`. McLeod, DAT, and Truckstop are not v1 providers.
 
-## 10. Agents and workflows (PLANNED)
+## 10. Agents and workflows (agents implemented v0.3.2; workflows implemented v0.3.3)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -169,7 +171,7 @@ Providers in v1: `gmail`, `outlook`, `quickbooks`, `samsara`, `motive`, `webhook
 
 Agent configuration covers: enabled/disabled, approval policy per action category, cost budget, model selection where offered. Disabling an agent stops new runs; in-flight runs finish or are cancelled by a human.
 
-## 11. Activity, notifications, and analytics (PLANNED)
+## 11. Activity, notifications, and analytics (activity and notifications implemented v0.3.5; analytics deferred — no provider configured)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -200,3 +202,23 @@ Tenants can register outbound webhook endpoints to receive events (`load.approve
 
 - The API is versioned in the URL (`/v1`). Backward-compatible additions (new fields, new endpoints) do not require a new version.
 - Breaking changes require a new version and a migration note. The old version is supported for at least 90 days after the new version is announced, and the deprecation is communicated in the changelog and in a `Deprecation` response header.
+
+## 15. Marketing (implemented v0.3.0)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/contact-requests` | POST | Public contact/demo form submission; stores the request, returns its id. No email is sent (no mail provider wired). |
+| `/admin/contact-requests` | GET | Platform Admin only (`admin:tenants:view`): list requests newest first, filter by `status`; the read is audited. |
+| `/admin/tenants` | GET | Platform Admin only: list tenants with user counts, open tickets, subscription. Every read is audited. |
+| `/admin/tenants/:id` | GET | Platform Admin only: tenant detail with users, subscription, real usage aggregates, execution counts. |
+| `/admin/tenants/:id` | PATCH | Platform Admin only: change `status` (active/suspended/cancelled) or `onboarding_status` (pending/in_progress/complete); audited. |
+| `/admin/executions` | GET | Platform Admin only: executions across all tenants, failed first, filter by `status`. |
+| `/admin/support-tickets` | GET | Platform Admin only: list tickets across tenants, filter by `status`/`organization_id`. |
+| `/admin/support-tickets/:id` | GET | Platform Admin only: ticket with messages. |
+| `/admin/support-tickets/:id/reply` | POST | Platform Admin only: reply as `platform_admin`; an open ticket moves to `waiting_customer`. |
+| `/admin/support-tickets/:id` | PATCH | Platform Admin only: change `status`, `priority`, `assigned_to`. |
+| `/admin/tenants/:id/notes` | GET, POST | Platform Admin only: internal notes on a tenant. |
+| `/admin/notes/:id` | DELETE | Platform Admin only: delete an internal note. |
+| `/support-tickets` | POST, GET | Any authenticated tenant user: create/list tickets for your own organization. |
+| `/support-tickets/:id` | GET | Own organization only (cross-tenant 404). |
+| `/support-tickets/:id/reply` | POST | Reply as `customer`; an in-progress ticket moves back to `open`. |

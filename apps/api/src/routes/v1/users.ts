@@ -30,6 +30,26 @@ const changeRoleSchema = z.object({
 
 usersRouter.get('/', requirePermission('users:manage'), listOrgUsers);
 
+/**
+ * Assignable users: id, name, and role for assignment pickers (exceptions,
+ * approvals). Readable by anyone who can manage users or triage exceptions;
+ * it exposes no more than the assignment UI needs.
+ */
+usersRouter.get(
+  '/assignable',
+  requirePermission('users:manage', 'exceptions:manage'),
+  async (req: Request, res: Response) => {
+    const rows = await query<Record<string, unknown>>(
+      `SELECT u.id, u.email, u.first_name, u.last_name, r.name AS role
+       FROM users u JOIN roles r ON r.id = u.role_id
+       WHERE u.organization_id = $1 AND u.deleted_at IS NULL AND u.status = 'active'
+       ORDER BY u.created_at ASC`,
+      [req.user!.organization_id],
+    );
+    res.status(200).json({ data: rows });
+  },
+);
+
 usersRouter.post(
   '/',
   requirePermission('users:manage'),

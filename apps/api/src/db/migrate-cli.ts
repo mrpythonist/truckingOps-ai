@@ -1,3 +1,4 @@
+import '../loadEnv';
 import { migrateDown, migrateUp } from './migrate';
 
 async function main(): Promise<void> {

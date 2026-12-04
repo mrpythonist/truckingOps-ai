@@ -3,8 +3,9 @@ import Redis from 'ioredis';
 import { config } from '../config';
 import { logger } from '../logger';
 import { audit } from './auditService';
+import { processWorkflowExecutionJob } from './workflowService';
 
-export type JobType = 'audit.flush' | 'email.send' | 'noop';
+export type JobType = 'audit.flush' | 'email.send' | 'noop' | 'workflow-execution';
 
 export interface JobPayload {
   [key: string]: unknown;
@@ -24,7 +25,7 @@ const defaultJobOptions: JobsOptions = {
   removeOnFail: { count: 1000 },
 };
 
-/** Enqueue a job. jobId is derived from the idempotency key when given, so a retry never duplicates work. */
+/** Enqueue a job. jobId is derived from the idempotency key when given, so a retry never duplicates work. BullMQ custom ids cannot contain ':', so the derived id uses '-' throughout. */
 export async function enqueueJob(
   type: JobType,
   payload: JobPayload,
@@ -32,7 +33,7 @@ export async function enqueueJob(
 ): Promise<string> {
   const job = await queue.add(type, payload, {
     ...defaultJobOptions,
-    jobId: idempotencyKey ? `${type}:${idempotencyKey}` : undefined,
+    jobId: idempotencyKey ? `${type}-${idempotencyKey}`.replace(/:/g, '-') : undefined,
   });
   return String(job.id);
 }
@@ -68,6 +69,12 @@ export function startWorker(): Worker<JobPayload> | null {
             details: { to: job.data.to },
           });
           return { ok: true };
+        case 'workflow-execution':
+          return processWorkflowExecutionJob({
+            workflow_execution_id: String(job.data.workflow_execution_id),
+            workflow_key: String(job.data.workflow_key),
+            organization_id: String(job.data.organization_id),
+          });
         default:
           throw new Error(`Unknown job type: ${job.name}`);
       }

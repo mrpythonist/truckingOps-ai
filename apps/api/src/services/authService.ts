@@ -1,7 +1,7 @@
 import { authenticator } from 'otplib';
 import { z } from 'zod';
 import { query, queryOne, withTransaction } from '../db';
-import { conflict, notFound, unauthorized, validationError } from '../errors';
+import { conflict, forbidden, notFound, unauthorized, validationError } from '../errors';
 import { audit } from './auditService';
 import { emailVerificationEmail, passwordResetEmail, sendEmail } from './emailService';
 import {
@@ -197,6 +197,16 @@ export async function login(
   if (userRow.status === 'suspended') throw unauthorized('Your account is suspended');
   const passwordOk = await verifyPassword(input.password, userRow.password_hash);
   if (!passwordOk) throw unauthorized('Invalid email or password');
+  // MFA hardening (v0.3.2, Phase 1 carry-over): Platform Admin accounts
+  // must have MFA enabled before they can sign in. MFA is set up while
+  // the account is still an Owner (the setup flow needs a signed-in
+  // session); the account is promoted to Platform Admin only after MFA
+  // is enabled. See docs/PERMISSION_MATRIX.md.
+  if (userRow.role_name === 'Platform Admin' && !userRow.totp_enabled) {
+    throw forbidden(
+      'MFA setup is required for Platform Admin accounts. Enable MFA before this account is used.',
+    );
+  }
   if (userRow.totp_enabled) {
     if (!input.totp_code) {
       return {

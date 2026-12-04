@@ -2,6 +2,161 @@
 
 All notable changes to TruckingOps AI are documented here. The format is based on Keep a Changelog. Versioning follows semantic versioning: PATCH for bug fixes and small improvements, MINOR for backward-compatible features, MAJOR for breaking architectural or API changes.
 
+## [0.3.6] - 2026-12-04
+
+### Added
+
+- Internal Operations Console (Platform Admin only, every read and write audited, migration `017` adds `support_tickets`, `support_ticket_messages`, `internal_notes`): tenants list/detail (`GET /v1/admin/tenants`, `GET /v1/admin/tenants/:id`) with user counts, open tickets, subscription, real usage aggregates from `usage_records`, and execution counts; status/onboarding changes (`PATCH /v1/admin/tenants/:id`, validated values, audited); executions across all tenants, failed first (`GET /v1/admin/executions`); support ticket management (`GET /v1/admin/support-tickets`, detail with messages, reply, status/priority/assign); internal notes on tenants (`GET/POST /v1/admin/tenants/:id/notes`, `DELETE /v1/admin/notes/:id`).
+- Customer support (tenant side, `apps/api/src/routes/v1/support.ts`): create/list/view/reply to tickets for your own organization (`POST/GET /v1/support-tickets`, `POST /v1/support-tickets/:id/reply`). Any authenticated tenant user can file a ticket; cross-tenant access is 404.
+- Operations console web pages: `/admin` (tenants, failed executions, open tickets), `/admin/tenants/[id]` (detail, status/onboarding, users, usage, notes), `/admin/tickets/[id]` (messages, reply, status), `/support` and `/support/[id]` (customer tickets). PortalNav gains Support and Admin links; the console page itself tells non-admins it is for Platform Admins only.
+
+### Verified in this release
+
+- Admin tests pass (`apps/api/tests/admin.test.ts`, 5 tests): tenant user 403, Platform Admin lists tenants, detail with users/usage/executions, status change audited, invalid status 400, executions failed-first, support ticket flow both sides with cross-tenant 404, notes create/list/delete with tenant-user 403.
+- Web production build passes (`next build`): routes `/admin`, `/admin/tenants/[id]`, `/admin/tickets/[id]`, `/support`, `/support/[id]`.
+
+### Known limitations
+
+- No live agents run yet, so execution monitoring shows test rows only; usage aggregates are zero until agents record usage in Phase 3.
+- No email is sent for ticket replies; customers see replies in-app (email hook exists but nothing is actually sent in `EMAIL_MODE=log`).
+
+## [0.3.5] - 2026-12-04
+
+### Added
+
+- Activity feed (`GET /v1/activity`, `activity:view` permission granted to all tenant roles, migration `016`): one tenant-scoped, newest-first feed over real rows only — audit log entries, workflow executions, approval decisions, and exceptions — filterable by kind. Empty states are honest: an empty feed means nothing has happened yet.
+- Notifications API (`apps/api/src/routes/v1/activity.ts`): list your own plus org-wide notifications, unread first (`GET /v1/notifications`, `?unread=true`), mark as read (`POST /v1/notifications/:id/read`, idempotent), and per-user preferences (`GET`/`PATCH /v1/notification-preferences`, upsert; defaults email on, in-app on). Preferences are stored in `notification_preferences` (migration `016`).
+- Email hook (honest): `services/notificationService.ts` now passes addressed notifications to `sendEmail` when the recipient has email on. With `EMAIL_MODE=log` nothing is actually sent — the message is logged only. Org-wide notifications are in-app only.
+- Exception notifications: rejecting an approval now notifies all organization Owners in-app (`exception_created`), in addition to creating the exception row.
+- Activity and notification web pages: `/activity` (feed with kind filter), `/notifications` (unread filter, mark-as-read), and a working preferences section in `/settings` (email/in-app toggles).
+
+### Fixed
+
+- The activity feed UNION mixed `uuid` and `text` columns (`actor_id`, `subject_id`); all are now cast to text.
+
+### Verified in this release
+
+- Activity and notification tests pass (`apps/api/tests/notifications.test.ts`, 4 tests): feed shows real rows tenant-scoped and filterable, Dispatcher can view it, notifications list/mark-read/unread filter/cross-tenant 404, preferences defaults and upsert.
+- Approval tests still pass (7/7) with the new reject notification.
+- Web production build passes (`next build`): routes `/activity`, `/notifications`.
+
+### Known limitations
+
+- Email is logged only; no mail provider is wired and nothing is actually sent.
+- The feed has no live updates; it is read on page load.
+
+## [0.3.4] - 2026-12-04
+
+### Added
+
+- Approval Center API (`apps/api/src/routes/v1/approvals.ts`; migration `015` adds `approval_policies`): list approvals pending-first with status/subject filters (`GET /v1/approvals`), decision history (`GET /v1/approvals/history`), one approval with payload, subject summary, and supporting document metadata (`GET /v1/approvals/:id`), and decision (`POST /v1/approvals/:id/decide`). Approval policies CRUD (`GET/POST/PATCH/DELETE /v1/approval-policies`, one per subject type, `approvals:configure`).
+- Decision side effects, in one transaction: approving or editing a load or invoice draft marks the subject `approved` (with `approved_by`/`approved_at`) when it is still draft or pending approval; rejecting creates an `approval_rejected` exception and moves a linked running workflow execution to `exception`. The workflow is not marked complete — later steps still need the Phase 3 runtime.
+- Manual escalation (`POST /v1/approvals/:id/escalate`): notifies every organization Owner in-app (via the new `services/notificationService.ts`) and audits the action. Timed auto-escalation is deferred — `escalation_after_hours` is stored and honoured once the Phase 3 scheduler exists.
+- Approval Center web pages: `/approvals` (queue with status filter, link to policies), `/approvals/[id]` (payload, edits, subject, document metadata, decide form with MFA hint, escalate), `/approvals/policies` (list, create, delete).
+
+### Security
+
+- Financial-action MFA step-up: deciding an approval requires the decider to have TOTP enabled (`approvals:decide` plus `totp_enabled`, else 403). The decide form says so when MFA is off. This is the Phase 2 MFA requirement for financial actions.
+
+### Verified in this release
+
+- Approval tests pass (`apps/api/tests/approvals.test.ts`, 7 tests): list pending-first with subject and documents, MFA-required 403 then approve-with-MFA marking the load approved, edit requires edits, double-decide 409, reject creates the exception and moves the execution to `exception`, Dispatcher decide 403, cross-tenant 404, escalation notifies the Owners, history, policy create/duplicate 409/invalid-role 400.
+- Web production build passes (`next build`): routes `/approvals`, `/approvals/[id]`, `/approvals/policies`.
+
+### Known limitations
+
+- Approvals are created by agents in Phase 3; the queue is empty until then (tests insert rows directly).
+- Document metadata only — no download or preview (Phase 4).
+- Timed auto-escalation is not wired; `escalation_after_hours` is stored, not executed.
+
+## [0.3.3] - 2026-12-04
+
+### Added
+
+- Workflow management API (`apps/api/src/routes/v1/workflows.ts`; migration `014` adds `workflow_schedules` and the `exceptions:view` / `exceptions:manage` permissions): workflow definitions (`GET /v1/workflows`, 7 seeded), execution records (`GET /v1/workflow-executions`, filterable by status/workflow/load; `GET /v1/workflow-executions/:id` with linked agent executions and approvals), cancellation (`POST /v1/workflow-executions/:id/cancel`, running/awaiting-approval only), retry (`POST /v1/workflow-executions/:id/retry`, failed only — creates a new execution and enqueues a `workflow-execution` BullMQ job), schedules (`GET/POST/PATCH/DELETE /v1/workflow-schedules`, 5-field cron validation), and exception handling (`GET /v1/exceptions`, `GET /v1/exceptions/:id`, assign, resolve, dismiss).
+- Dispatch job processor (`apps/api/src/services/workflowService.ts`): with no agent runtime registered in Phase 2, a dispatched execution is marked `failed` with the truthful error "No agent runtime registered for workflow \<key\> (Phase 3)" — never a silent success, never a row left claiming to run. A cancelled execution is left alone by the worker.
+- `GET /v1/users/assignable` (users:manage or exceptions:manage): id, name, and role for assignment pickers, so triage roles can assign exceptions without full user management.
+- Workflow and exception web pages: `/workflows` (definitions, executions with status filter, schedules with create/disable), `/workflows/executions/[id]` (detail with cancel/retry), `/exceptions` (list with assign/resolve/dismiss).
+
+### Fixed
+
+- BullMQ custom job IDs cannot contain `:`; `enqueueJob` now derives the id with `-` throughout (`apps/api/src/services/queue.ts`). The retry job previously failed with a 500.
+- The API test suite outgrew the 300-requests-per-minute per-IP limit (all test traffic comes from one IP). `tests/setup.ts` now raises `RATE_LIMIT_API_MAX` to 5000 for tests only, matching the existing `RATE_LIMIT_REGISTER_MAX` override; the production default stays 300.
+
+### Verified in this release
+
+- Workflow tests pass (`apps/api/tests/workflows.test.ts`, 6 tests): definitions, empty execution records, cancel rules, retry creates a new execution and the job processor fails it honestly, schedule validation and duplicate 409, exception assign/resolve/dismiss with role rules, cross-tenant 404s.
+- Migration round-trip on the test database: 014–011 rolled back (10 remain) and re-applied (14).
+- Full API suite: 50/50 pass. Shared 3/3, agents 3/3.
+- Web production build passes (`next build`): routes `/workflows`, `/workflows/executions/[id]`, `/exceptions`.
+
+### Known limitations
+
+- No agent has run yet, so execution records are empty until Phase 3; retry always fails honestly with "no agent runtime" until then.
+- Schedules are stored and validated; timed execution is not wired (next_run_at stays NULL until the Phase 3 scheduler runs).
+- Exceptions can only be created by agents or the system (Phase 3+); the API manages them but does not create them.
+
+## [0.3.2] - 2026-12-04
+
+### Added
+
+- Agent management API (`apps/api/src/routes/v1/agents.ts`; migration `013` adds `organization_agents`): `GET /v1/agents` (all eight agents with per-organization enabled state, configuration, current version, tools and approval gates from `AGENT_SPECIFICATIONS.md`, and real usage aggregates), `GET /v1/agents/:key`, `PATCH /v1/agents/:key` (enable/disable, configuration, version pin; `agents:configure`), `GET /v1/agents/:key/executions`, `GET /v1/agents/:key/versions`, `GET /v1/agent-executions/:id`. Usage and health are computed from real `agent_executions` rows: zero runs means zeros and health `no_runs`, never invented figures. No agent version is released yet, so version lists are honestly empty.
+- Agent management web pages: agent directory (`/agents`) and agent detail (`/agents/:key`) with enable/disable, JSON configuration, version list, and execution history.
+- MFA hardening (Phase 1 carry-over): a Platform Admin account without MFA cannot sign in (403). MFA is set up while the account is still an Owner and the account is promoted only after MFA is enabled; the promotion path is documented in `docs/PERMISSION_MATRIX.md`. Financial-action MFA (approval decisions) is enforced at the decision endpoint in v0.3.4.
+
+### Verified in this release
+
+- Agent tests pass (`apps/api/tests/agents.test.ts`, 7 tests): directory with honest zeros, per-tenant disable, config-only PATCH does not reset enabled, Dispatcher view-only 403, empty executions/versions, unknown version pin 400, Platform Admin login blocked without MFA and allowed with a code.
+- Contact tests updated for the MFA rule (the Platform Admin test helper enables MFA before promotion) and still pass (5 tests).
+- Web production build passes (`next build`): routes `/agents`, `/agents/[key]`.
+
+### Known limitations
+
+- No agent has run yet: no graph, no checkpointer, no LLM call. Execution history and usage statistics are real but empty until Phase 3 ships the agent runtime.
+- No agent version is released; version pinning validates but has nothing to pin to.
+
+## [0.3.1] - 2026-12-04
+
+### Added
+
+- Customer portal API: tenant-scoped CRUD for fleets, trucks, trailers, drivers, brokers, and customers (`apps/api/src/routes/v1/fleet.ts`; migration `012` adds the `fleets:view`, `fleets:manage`, `workflows:view`, `workflows:manage`, and `approvals:configure` permission keys). Trucks and trailers enforce unique unit numbers per organization (409 on duplicate); a truck or trailer naming a fleet from another organization is rejected (400). All mutations are audited; deleted rows are soft-deleted and hidden.
+- Customer portal web pages: organization profile (`/organization`), user and role management (`/users`), settings (`/settings`), and fleet, truck, trailer, driver, broker, and customer management pages backed by a shared `CrudPage` component. A shared portal navigation (`PortalNav`) links every portal page; the dashboard uses the same navigation. Pages show an honest empty state and hide management controls when the signed-in role cannot manage the resource (the API still enforces it).
+- Trailers are covered by the existing `trucks:view` / `trucks:manage` permissions and customers by `brokers:view` / `brokers:manage`, as seeded in migration 001; no new keys were invented for them. See `docs/PERMISSION_MATRIX.md` (v0.3.1).
+
+### Verified in this release
+
+- Portal tests pass (`apps/api/tests/portal.test.ts`, 5 tests): fleet/truck/driver/broker/customer CRUD, duplicate unit number 409, cross-tenant 404, Dispatcher view-only 403, Safety cannot create trucks.
+- Web production build passes (`next build`): portal routes `/organization`, `/users`, `/fleet`, `/trucks`, `/trailers`, `/drivers`, `/brokers`, `/customers`, `/settings`.
+
+### Known limitations
+
+- Portal navigation links to `/agents`, `/workflows`, `/approvals`, `/activity`, and `/notifications`; those pages land in v0.3.2–v0.3.5 and return 404 until then.
+
+## [0.3.0] - 2026-12-04
+
+### Added
+
+- Marketing website (`apps/web`): professional landing page with GaaS positioning, the load-to-invoice workflow, the eight specialized agents (A–H), and the managed-service model; pricing page (Starter $199, Growth $499, Professional $999, Enterprise custom — introductory prices from `PRICING_MODEL.md`, confirmed during onboarding); contact and demo-request forms that store submissions via the API.
+- `POST /v1/contact-requests` (public, rate-limited): stores contact and demo requests in the new `contact_requests` table (migration `011`). No email is sent for a submission in Phase 2 — no mail provider is wired; the request is stored and logged.
+- `GET /v1/admin/contact-requests` (Platform Admin, `admin:tenants:view`): lists requests newest first, filterable by status; the read is written to the audit log.
+- SEO foundations: per-page metadata (title, description, Open Graph) on the landing, pricing, contact, and demo pages; metadata base URL from `NEXT_PUBLIC_SITE_URL`.
+- Analytics integration point (`apps/web/src/components/Analytics.tsx`): loads a Plausible or GA4 script only when `NEXT_PUBLIC_ANALYTICS_PROVIDER` and its ID are configured. By default nothing is loaded and no visitor data is collected.
+
+### Fixed
+
+- API entry points now load the repository-root `.env` (`apps/api/src/loadEnv.ts`, imported first by `src/index.ts`, `src/db/migrate-cli.ts`, and `src/db/seed-cli.ts`). Previously only the test harness loaded it, so the documented `npm run db:migrate` and `npm run dev` steps failed with "Invalid configuration" unless the shell already had the variables. Found during the 2026-12-04 VM-replacement re-provisioning.
+
+### Verified in this release
+
+- Contact-request tests pass (`apps/api/tests/contact.test.ts`, 5 tests): public submission stored as `new`, validation rejects bad email/type/fleet size, tenant Owner cannot list requests (403), Platform Admin can (200, newest first).
+- Web production build passes (`next build`): routes `/`, `/pricing`, `/contact`, `/demo`, `/login`, `/dashboard`.
+
+### Known limitations
+
+- No email is sent for a contact or demo submission (no mail provider wired). Requests are worked from the operations console (v0.3.6).
+- Analytics collects nothing until a provider is configured.
+- Prices on the pricing page are introductory hypotheses (see `PRICING_MODEL.md` §6); they are confirmed during onboarding, not validated by interviews yet.
+
 ## [0.2.5] - 2026-12-04
 
 ### Added

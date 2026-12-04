@@ -37,6 +37,9 @@ process.env.QUEUE_ENABLED = 'false';
 // per-IP registration cap. The per-account login cap (20) stays at its
 // production value so the rate-limit test still exercises it.
 process.env.RATE_LIMIT_REGISTER_MAX = '1000';
+// The full suite makes several hundred /v1 requests from one IP inside a
+// minute; raise the per-IP API cap for tests only (production default 300).
+process.env.RATE_LIMIT_API_MAX = '5000';
 
 beforeAll(async () => {
   // Dynamic import: config is loaded only after .env has been parsed above.

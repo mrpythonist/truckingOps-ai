@@ -1,3 +1,4 @@
+import '../loadEnv';
 import { query } from '../db';
 import { logger } from '../logger';
 

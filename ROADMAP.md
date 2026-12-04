@@ -82,7 +82,7 @@ Phase 0 stays PARTIAL until v0.1.1 and v0.1.2 are unblocked by Aqib's
 interviews, or Aqib explicitly accepts the unvalidated-problem risk and
 authorizes Phase 1. Do not skip ahead silently.
 
-## Phase 1: Project Foundation & Engineering Infrastructure (v0.2.0–v0.2.5) — COMPLETE 2026-12-04 (built and verified locally, not yet pushed)
+## Phase 1: Project Foundation & Engineering Infrastructure (v0.2.0–v0.2.5) — COMPLETE and PUSHED 2026-12-04 (head `d30de32a`)
 
 - **v0.2.0 Repository and Development Environment:** COMPLETE. Organized monorepo; Next.js frontend, Node.js/TypeScript backend, Python agent service, Docker development environment (compose file + Dockerfiles written, not run — no Docker on this VM), environment management, coding standards, linting and formatting, Git workflow. PostgreSQL 16.15 and Redis 7.0.15 installed natively as the documented equivalent.
 - **v0.2.1 Database Foundation:** COMPLETE. PostgreSQL, tenant-aware structure, migration system (001–010, all applied and reversible), Redis, object storage (MinIO in compose; not provisioned on this VM), indexing strategy, backups and data retention documented.
@@ -102,27 +102,15 @@ Acceptance criteria (checked 2026-12-04):
 - Audit logging records authentication, role changes, and all business actions, and the audit log is append-only. MET: trigger-enforced append-only, tested at the database level.
 - CI runs linting and unit tests on every pull request. MET as prepared: the workflow exists and passes its checks locally; it is added via the GitHub web UI (workflow files cannot be pushed via the API).
 
-## Phase 2: Core GaaS Platform & Customer Experience (v0.3.0–v0.3.6) — NOT STARTED
+## Phase 2: Core GaaS Platform & Customer Experience (v0.3.0–v0.3.6) — COMPLETE 2026-12-04 (built and verified locally; NOT pushed — push gate)
 
-- **v0.3.0 Marketing Website:** landing page, GaaS positioning, agent
-  introduction, pricing page, contact/demo forms, SEO foundations, analytics.
-- **v0.3.1 Customer Portal:** dashboard, organization profile, user and
-  role management, fleet/truck/driver/broker management, settings,
-  responsive design.
-- **v0.3.2 Agent Management:** agent directory, configuration, enable/
-  disable, permissions, execution history, health, usage statistics,
-  configuration versions.
-- **v0.3.3 Workflow Management:** definitions, execution records, status,
-  scheduling, retry, failure recovery, cancellation, exception handling.
-- **v0.3.4 Approval Center:** pending approvals, details, document
-  previews, approve/reject, comments, history, configurable policies,
-  escalation notifications.
-- **v0.3.5 Activity and Notifications:** agent and customer timelines,
-  operational alerts, email and in-app notifications, exception
-  notifications, preferences.
-- **v0.3.6 Internal Operations Console:** admin dashboard, customer account
-  management, onboarding status, execution and failed-workflow monitoring,
-  support management, usage monitoring, internal notes.
+- **v0.3.0 Marketing Website:** COMPLETE 2026-12-04. Landing page, GaaS positioning, agent introduction, pricing page, contact/demo forms (stored via `POST /v1/contact-requests`, migration 011), SEO foundations, analytics integration point (off by default; no data collected until a provider is configured). Verified: 5 contact-request tests pass; `next build` passes.
+- **v0.3.1 Customer Portal:** COMPLETE 2026-12-04. Fleet/truck/trailer/driver/broker/customer CRUD (migration 012 permissions), organization profile, user and role management, settings page, shared portal navigation. Verified: 5 portal tests pass; `next build` passes.
+- **v0.3.2 Agent Management:** COMPLETE 2026-12-04. Agent directory, per-organization configuration, enable/disable, permissions, execution history, health, usage statistics, configuration versions (none released yet), MFA hardening for Platform Admin login. Verified: 7 agent tests pass; `next build` passes.
+- **v0.3.3 Workflow Management:** COMPLETE 2026-12-04. Workflow definitions, execution records, status tracking, schedules (stored; timed execution deferred to Phase 3), retry (honest failure without a runtime), cancellation, exception handling. Verified: 6 workflow tests pass; migration round-trip verified; full suite 50/50.
+- **v0.3.4 Approval Center:** COMPLETE 2026-12-04. Pending approvals, details with subject summary and document metadata, approve/edit/reject with MFA step-up, decision notes, history, configurable policies, manual escalation (timed auto-escalation deferred to Phase 3). Verified: 7 approval tests pass; `next build` passes.
+- **v0.3.5 Activity and Notifications:** COMPLETE 2026-12-04. Unified activity feed (real rows only), notifications list/read, per-user preferences, email hook logged only (no provider wired), exception notifications on approval rejection. Verified: 4 notification tests pass; approval tests still 7/7; `next build` passes.
+- **v0.3.6 Internal Operations Console:** COMPLETE 2026-12-04. Platform Admin dashboard (tenants, failed executions, open tickets), tenant management with audited status/onboarding changes, execution monitoring failed-first, support tickets both sides, real usage aggregates, internal notes. Verified: 5 admin tests pass; `next build` passes.
 
 Acceptance criteria: customers and authorized internal operators can
 securely manage organizations, view agents, monitor operations, and approve

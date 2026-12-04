@@ -295,6 +295,13 @@ One row per metered unit of work, or an aggregated daily rollup per tenant per m
 - `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `metric TEXT NOT NULL` (agent_execution, document_processed, llm_tokens, api_request, storage_gb, human_review_minutes), `quantity NUMERIC NOT NULL`, `unit_cost_cents INT`, `agent_execution_id UUID FK agent_executions`, `recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `created_at`.
 - Index: `organization_id`, `metric`, `recorded_at`.
 
+### 4.11 Marketing (added in Phase 2, migration 011)
+
+**contact_requests**
+
+- `id UUID PK`, `type TEXT NOT NULL` (contact, demo), `name TEXT NOT NULL`, `email TEXT NOT NULL`, `company TEXT`, `fleet_size INT` (nullable, > 0), `message TEXT`, `status TEXT NOT NULL DEFAULT 'new'` (new, contacted, closed), `created_at`, `updated_at`.
+- No organization: pre-customer enquiries. Index: `status`, `created_at`.
+
 ## 5. Migration plan (Phase 1 — implemented 2026-12-04)
 
 Migrations are numbered and applied in order. All 10 applied on PostgreSQL 16.15 on 2026-12-04; full down/up round-trip verified on the test database.
@@ -311,3 +318,13 @@ Migrations are numbered and applied in order. All 10 applied on PostgreSQL 16.15
 10. `010` indexes and constraints review: add any missing index found by query analysis in Phase 1 testing.
 
 Seed data in migrations is limited to roles, permissions, agents, and workflows. No demo loads, brokers, or invoices are seeded into any environment that could be mistaken for production data. Test fixtures live in `tests/fixtures/` and are clearly marked as test data.
+
+## 6. Migration plan (Phase 2 — in progress)
+
+11. `011` contact requests: `contact_requests` (v0.3.0).
+12. `012` Phase 2 permissions: `fleets:view`, `fleets:manage`, `workflows:view`, `workflows:manage`, `approvals:configure` (v0.3.1).
+13. `013` per-organization agent configuration: `organization_agents` (v0.3.2).
+14. `014` workflow schedules + exception permissions: `workflow_schedules`, `exceptions:view`, `exceptions:manage`, `workflow_executions.error` (v0.3.3).
+15. `015` approval policies: `approval_policies` (v0.3.4).
+16. `016` notification preferences + `activity:view` permission: `notification_preferences` (v0.3.5).
+17. `017` support: `support_tickets`, `support_ticket_messages`, `internal_notes` (v0.3.6).

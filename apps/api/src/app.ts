@@ -6,10 +6,17 @@ import { errorHandler, notFoundHandler } from './middleware/validate';
 import { apiRateLimit } from './middleware/rateLimit';
 import { requestId } from './middleware/requestId';
 import { adminRouter } from './routes/v1/admin';
+import { activityRouter } from './routes/v1/activity';
+import { agentExecutionsRouter, agentsRouter } from './routes/v1/agents';
+import { approvalsRouter } from './routes/v1/approvals';
 import { authRouter } from './routes/v1/auth';
+import { contactRouter } from './routes/v1/contact';
 import { dashboardRouter } from './routes/v1/dashboard';
+import { fleetRouter } from './routes/v1/fleet';
 import { healthRouter } from './routes/v1/health';
+import { workflowsRouter } from './routes/v1/workflows';
 import { organizationsRouter } from './routes/v1/organizations';
+import { supportRouter } from './routes/v1/support';
 import { usersRouter } from './routes/v1/users';
 import { logger } from './logger';
 
@@ -31,9 +38,17 @@ export function createApp(): Express {
   const v1 = express.Router();
   v1.use(apiRateLimit);
   v1.use('/auth', authRouter);
+  v1.use('/contact-requests', contactRouter);
   v1.use('/organizations', organizationsRouter);
   v1.use('/users', usersRouter);
   v1.use('/dashboard', dashboardRouter);
+  v1.use(fleetRouter);
+  v1.use('/agents', agentsRouter);
+  v1.use('/agent-executions', agentExecutionsRouter);
+  v1.use(workflowsRouter);
+  v1.use(approvalsRouter);
+  v1.use(activityRouter);
+  v1.use(supportRouter);
   v1.use('/admin', adminRouter);
   app.use('/v1', v1);
 

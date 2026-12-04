@@ -1,0 +1,37 @@
+{
+  "description": "TruckingOps AI - agentic load-to-invoice operations platform for US trucking carriers (10-50 trucks).",
+  "devDependencies": {
+    "prettier": "^3.4.2"
+  },
+  "engines": {
+    "node": ">=24",
+    "npm": ">=10"
+  },
+  "license": "UNLICENSED",
+  "name": "truckingops-ai",
+  "prettier": {
+    "printWidth": 100,
+    "singleQuote": true,
+    "trailingComma": "all"
+  },
+  "private": true,
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "db:migrate": "npm run db:migrate --workspace=apps/api",
+    "db:migrate:down": "npm run db:migrate:down --workspace=apps/api",
+    "db:seed": "npm run db:seed --workspace=apps/api",
+    "dev": "npm run dev --workspace=apps/api",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "format": "prettier --check .",
+    "format:write": "prettier --write .",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:api": "npm run test --workspace=apps/api"
+  },
+  "version": "0.2.0",
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "packages/shared"
+  ]
+}

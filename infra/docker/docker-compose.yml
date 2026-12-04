@@ -1,0 +1,98 @@
+# TruckingOps AI local development infrastructure.
+# PostgreSQL 16, Redis 7, MinIO (S3-compatible object storage).
+# On this VM Docker is not installed, so PostgreSQL and Redis run natively
+# (see docs/DEV_SERVICES.md) and this file documents the equivalent
+# container setup for machines that have Docker. Do not claim this file
+# was run on this VM until it has been.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: truckingops
+      POSTGRES_PASSWORD: truckingops_dev_only
+      POSTGRES_DB: truckingops_dev
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U truckingops -d truckingops_dev']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.api
+    environment:
+      NODE_ENV: development
+      PORT: 3001
+      DATABASE_URL: postgres://truckingops:truckingops_dev_only@postgres:5432/truckingops_dev
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: truckingops-dev
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      JWT_SECRET: dev-only-change-me-before-shared-use
+      ENCRYPTION_KEY: dev-only-32-byte-key-change-me-00
+      EMAIL_MODE: log
+    ports:
+      - '3001:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ../../apps/api:/app/apps/api
+      - ../../packages/shared:/app/packages/shared
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.web
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+    ports:
+      - '3000:3000'
+    depends_on:
+      - api
+    volumes:
+      - ../../apps/web:/app/apps/web
+      - ../../packages/shared:/app/packages/shared
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:

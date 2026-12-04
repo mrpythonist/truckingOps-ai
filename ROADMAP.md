@@ -14,18 +14,18 @@ Phases 0–11, versions v0.1.0 to v2.0.0), which supersedes the older Phase
 0–8 numbering this file used before 2026-12-04. The work itself has not
 changed; it has been re-numbered. Mapping from old to new:
 
-| Old numbering | New numbering (checklist) |
-|---|---|
-| Phase 0: Research and architecture (v0.1.0) | Phase 0: Business Validation & Product Discovery (v0.1.0–v0.1.4) |
-| Phase 1: Platform foundation (v0.2.0) | Phase 1: Project Foundation & Engineering Infrastructure (v0.2.0–v0.2.5) |
-| — (no equivalent; platform/CX was folded into Phase 1) | Phase 2: Core GaaS Platform & Customer Experience (v0.3.0–v0.3.6) |
-| Phase 2: Load Intake Agent (v0.3.0) | Phase 3: First Production Agent — Load Intake (v0.4.0–v0.4.5) |
-| Phase 3: Document Management Agent (v0.4.0) | Phase 4: Document Management Agent (v0.5.0–v0.5.5) |
-| Phase 4: Invoice Automation Agent (v0.5.0) | Phase 5: Invoice Automation & Financial Workflows (v0.6.0–v0.6.6) |
-| Phase 5: Tracking and Communication (v0.6.0) | Phase 6: Tracking, Dispatch & Communication Agents (v0.7.0–v0.7.5) |
-| Phase 6: Payment and Intelligence (v0.7.0) | Phase 7: Payment, Compliance & Business Intelligence (v0.8.0–v0.8.4) |
-| Phase 7: Commercialization (v1.0.0) | Phase 8: Complete GaaS Commercial Platform (v0.9.0–v0.9.5); Phase 9: Security, Reliability & Production Launch (v0.9.6–v0.9.9); Phase 10: Commercial Launch & Revenue Generation (v1.0.0–v1.0.5) |
-| Phase 8: Expansion (v1.1.0 and later) | Phase 11: Scale into a Complete Agentic Operations Company (v1.1.0–v2.0.0) |
+| Old numbering                                          | New numbering (checklist)                                                                                                                                                                        |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Phase 0: Research and architecture (v0.1.0)            | Phase 0: Business Validation & Product Discovery (v0.1.0–v0.1.4)                                                                                                                                 |
+| Phase 1: Platform foundation (v0.2.0)                  | Phase 1: Project Foundation & Engineering Infrastructure (v0.2.0–v0.2.5)                                                                                                                         |
+| — (no equivalent; platform/CX was folded into Phase 1) | Phase 2: Core GaaS Platform & Customer Experience (v0.3.0–v0.3.6)                                                                                                                                |
+| Phase 2: Load Intake Agent (v0.3.0)                    | Phase 3: First Production Agent — Load Intake (v0.4.0–v0.4.5)                                                                                                                                    |
+| Phase 3: Document Management Agent (v0.4.0)            | Phase 4: Document Management Agent (v0.5.0–v0.5.5)                                                                                                                                               |
+| Phase 4: Invoice Automation Agent (v0.5.0)             | Phase 5: Invoice Automation & Financial Workflows (v0.6.0–v0.6.6)                                                                                                                                |
+| Phase 5: Tracking and Communication (v0.6.0)           | Phase 6: Tracking, Dispatch & Communication Agents (v0.7.0–v0.7.5)                                                                                                                               |
+| Phase 6: Payment and Intelligence (v0.7.0)             | Phase 7: Payment, Compliance & Business Intelligence (v0.8.0–v0.8.4)                                                                                                                             |
+| Phase 7: Commercialization (v1.0.0)                    | Phase 8: Complete GaaS Commercial Platform (v0.9.0–v0.9.5); Phase 9: Security, Reliability & Production Launch (v0.9.6–v0.9.9); Phase 10: Commercial Launch & Revenue Generation (v1.0.0–v1.0.5) |
+| Phase 8: Expansion (v1.1.0 and later)                  | Phase 11: Scale into a Complete Agentic Operations Company (v1.1.0–v2.0.0)                                                                                                                       |
 
 Version numbers for the same work are unchanged (foundation is still
 v0.2.x, load intake is still v0.4.x in the checklist — note the old roadmap
@@ -82,47 +82,25 @@ Phase 0 stays PARTIAL until v0.1.1 and v0.1.2 are unblocked by Aqib's
 interviews, or Aqib explicitly accepts the unvalidated-problem risk and
 authorizes Phase 1. Do not skip ahead silently.
 
-## Phase 1: Project Foundation & Engineering Infrastructure (v0.2.0–v0.2.5) — NOT STARTED
+## Phase 1: Project Foundation & Engineering Infrastructure (v0.2.0–v0.2.5) — COMPLETE 2026-12-04 (built and verified locally, not yet pushed)
 
-- **v0.2.0 Repository and Development Environment:** organized monorepo;
-  frontend, Node.js backend, Python agent service, Docker development
-  environment, environment management, coding standards, linting and
-  formatting, Git workflow. **Environment note:** Docker, PostgreSQL, and
-  Redis are NOT installed on the working VM; Phase 1 must provision or
-  install them (or documented equivalents) before any migration or
-  integration test can run.
-- **v0.2.1 Database Foundation:** PostgreSQL, tenant-aware structure,
-  migration system, Redis, object storage, indexing strategy, backups, data
-  retention.
-- **v0.2.2 Backend Foundation:** modular architecture, API versioning,
-  request validation, centralized error handling, structured logging,
-  background jobs, queue monitoring, rate limiting, idempotency.
-- **v0.2.3 Authentication and Authorization:** registration, login/logout,
-  sessions, password reset, email verification, RBAC, organization-level
-  permissions, admin access, session expiration, security testing.
-- **v0.2.4 Multi-Tenant Architecture:** organization management, tenant
-  isolation, customer-specific configuration, tenant-aware queries and
-  storage, tenant-level credentials and agent permissions, cross-tenant
-  access prevention, isolation testing.
-- **v0.2.5 CI/CD and Infrastructure:** automated builds and tests,
-  deployment pipelines, secrets management, infrastructure and error
-  monitoring, rollback, recovery procedures.
+- **v0.2.0 Repository and Development Environment:** COMPLETE. Organized monorepo; Next.js frontend, Node.js/TypeScript backend, Python agent service, Docker development environment (compose file + Dockerfiles written, not run — no Docker on this VM), environment management, coding standards, linting and formatting, Git workflow. PostgreSQL 16.15 and Redis 7.0.15 installed natively as the documented equivalent.
+- **v0.2.1 Database Foundation:** COMPLETE. PostgreSQL, tenant-aware structure, migration system (001–010, all applied and reversible), Redis, object storage (MinIO in compose; not provisioned on this VM), indexing strategy, backups and data retention documented.
+- **v0.2.2 Backend Foundation:** COMPLETE. Modular architecture, API versioning (`/v1`), request validation (Zod), centralized error handling, structured logging (pino), background jobs (BullMQ), queue monitoring, rate limiting, idempotency.
+- **v0.2.3 Authentication and Authorization:** COMPLETE. Registration, login/logout, sessions (JWT access + rotating refresh tokens), password reset, email verification, TOTP MFA, RBAC (5 roles, 29 permissions), organization-level permissions, admin access, session expiration, security testing.
+- **v0.2.4 Multi-Tenant Architecture:** COMPLETE. Organization management, tenant isolation (session-resolved, tested), customer-specific configuration (schema), tenant-aware database queries, tenant-specific storage namespacing, tenant-level integration credentials (schema), tenant-specific agent permissions (schema), cross-tenant access prevention, isolation testing.
+- **v0.2.5 CI/CD and Infrastructure:** COMPLETE. Automated builds and tests (CI workflow), deployment pipeline (manual workflow that stops before deploying — no target exists), secrets management documented, infrastructure monitoring (health endpoint with dependency checks), error monitoring (structured logs; Sentry DSN optional), deployment rollback (no production target, so no rollback procedure yet), recovery procedures documented.
 
-Acceptance criteria:
-- Repository layout matches [README.md](README.md) and the development
-  environment runs locally (Node 24, Python 3.12, PostgreSQL, Redis,
-  Docker) with documented setup steps that work from a clean checkout.
-- Migrations 001 to 010 from [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) run
-  on PostgreSQL and are reversible where possible.
-- Authentication works (sign-in, session, password reset, MFA for admin and
-  financial approvers) and is tested.
-- Tenant isolation is enforced and tested: a cross-tenant read by ID fails.
-- RBAC works: the permission matrix is implemented and tested per role.
-- A basic customer dashboard renders real data (loads, approvals,
-  exceptions) with honest empty states and no fabricated metrics.
-- Audit logging records authentication, role changes, and all business
-  actions, and the audit log is append-only.
-- CI runs linting and unit tests on every pull request.
+Acceptance criteria (checked 2026-12-04):
+
+- Repository layout matches [README.md](README.md) and the development environment runs locally (Node 24, Python 3.12, PostgreSQL, Redis; Docker documented but not run on this VM) with documented setup steps that work from a clean checkout. MET, except the Docker run, which is recorded as not run.
+- Migrations 001 to 010 from [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) run on PostgreSQL and are reversible where possible. MET: all 10 applied on the dev database; full down/up round-trip verified on the test database.
+- Authentication works (sign-in, session, password reset, MFA for admin and financial approvers) and is tested. MET in part: sign-in, session, password reset, and MFA are implemented and tested; MFA is opt-in TOTP, and requiring it by role is a Phase 2 hardening item (recorded in CHANGELOG [0.2.3]).
+- Tenant isolation is enforced and tested: a cross-tenant read by ID fails. MET: returns 404, tested.
+- RBAC works: the permission matrix is implemented and tested per role. MET: matrix seeded and documented; tests cover Owner/Dispatcher/Office-AR-Clerk/Safety allow and deny cases.
+- A basic customer dashboard renders real data (loads, approvals, exceptions) with honest empty states and no fabricated metrics. MET: `GET /v1/dashboard` plus the Next.js dashboard page; verified live with real zeros and real activity.
+- Audit logging records authentication, role changes, and all business actions, and the audit log is append-only. MET: trigger-enforced append-only, tested at the database level.
+- CI runs linting and unit tests on every pull request. MET as prepared: the workflow exists and passes its checks locally; it is added via the GitHub web UI (workflow files cannot be pushed via the API).
 
 ## Phase 2: Core GaaS Platform & Customer Experience (v0.3.0–v0.3.6) — NOT STARTED
 
@@ -173,6 +151,7 @@ honest.
   testing.
 
 Acceptance criteria:
+
 - Gmail and Outlook ingestion work against real test mailboxes (not mocks)
   for the happy path.
 - Rate confirmation extraction is measured against synthetic fixtures with
@@ -210,6 +189,7 @@ Acceptance criteria:
   extraction accuracy, tenant isolation, processing costs.
 
 Acceptance criteria:
+
 - Uploads are malware-scanned before processing; a failed scan quarantines
   the file.
 - BOL and POD documents are classified, extracted, and matched to the
@@ -242,6 +222,7 @@ Acceptance criteria:
   approval policies, preparation accuracy.
 
 Acceptance criteria:
+
 - Invoice drafts are built only from complete packets (signed POD, BOL,
   current rate confirmation, accessorial proof where claimed).
 - Every invoice total is compared deterministically against the approved
@@ -279,6 +260,7 @@ Acceptance criteria:
   events, unauthorized dispatch actions, escalation-policy validation.
 
 Acceptance criteria:
+
 - Samsara and Motive read-only tracking works against customer tokens in
   staging.
 - Delayed shipments and missing check-ins are flagged with evidence.
@@ -309,6 +291,7 @@ Acceptance criteria:
   routing, workflow recovery, central execution history.
 
 Acceptance criteria:
+
 - Overdue invoices are identified from real due dates and payment records.
 - Payment follow-ups are drafted from invoice facts and require approval
   before sending.

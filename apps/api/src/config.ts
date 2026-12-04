@@ -1,0 +1,35 @@
+import { z } from 'zod';
+
+const configSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  DATABASE_URL: z.string().min(1),
+  DATABASE_TEST_URL: z.string().optional(),
+  REDIS_URL: z.string().default('redis://localhost:6379'),
+  JWT_SECRET: z.string().min(16),
+  JWT_ACCESS_TTL_MINUTES: z.coerce.number().int().positive().default(15),
+  JWT_REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(7),
+  ENCRYPTION_KEY: z.string().min(16),
+  EMAIL_MODE: z.enum(['log', 'smtp']).default('log'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  SENTRY_DSN: z.string().optional(),
+  QUEUE_ENABLED: z.coerce.boolean().default(true),
+});
+
+export type Config = z.infer<typeof configSchema>;
+
+function loadConfig(): Config {
+  const parsed = configSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`Invalid configuration: ${issues}`);
+  }
+  return parsed.data;
+}
+
+export const config: Config = loadConfig();
+
+export function databaseUrl(): string {
+  if (config.NODE_ENV === 'test' && config.DATABASE_TEST_URL) return config.DATABASE_TEST_URL;
+  return config.DATABASE_URL;
+}

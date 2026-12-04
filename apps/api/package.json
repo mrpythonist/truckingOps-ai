@@ -1,0 +1,53 @@
+{
+  "dependencies": {
+    "@truckingops/shared": "*",
+    "bcrypt": "^5.1.1",
+    "bullmq": "^5.34.10",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "express-async-errors": "^3.1.1",
+    "helmet": "^8.0.0",
+    "ioredis": "^5.4.2",
+    "jsonwebtoken": "^9.0.2",
+    "otplib": "^12.0.1",
+    "pg": "^8.13.1",
+    "pino": "^9.5.0",
+    "uuid": "^10.0.0",
+    "zod": "^3.23.8"
+  },
+  "description": "TruckingOps AI REST API - Node.js / TypeScript.",
+  "devDependencies": {
+    "@types/bcrypt": "^5.0.2",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "@types/supertest": "^6.0.2",
+    "@types/uuid": "^10.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.18.2",
+    "@typescript-eslint/parser": "^8.18.2",
+    "eslint": "^8.57.1",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "license": "UNLICENSED",
+  "main": "./dist/index.js",
+  "name": "@truckingops/api",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "db:migrate": "tsx src/db/migrate-cli.ts up",
+    "db:migrate:down": "tsx src/db/migrate-cli.ts down",
+    "db:seed": "tsx src/db/seed-cli.ts",
+    "dev": "tsx watch src/index.ts",
+    "lint": "eslint --ext .ts src tests",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "version": "0.2.0"
+}

@@ -45,13 +45,13 @@ directional until a pilot measures them.
 
 ## 3. Users and personas
 
-| Persona | Role | Needs from the product |
-|---|---|---|
+| Persona                                    | Role                                                                         | Needs from the product                                                                                   |
+| ------------------------------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Back-office / operations manager (primary) | Owns the billing queue, approves drafts, chases PODs, checks AR aging weekly | Same-day invoicing after POD; zero rejections for missing/mismatched documents; AR days visible per load |
-| Owner (buyer) | Signs, pays, owns cash flow and factoring | Faster payment, fewer rejections, cost per load visible |
-| A/R billing clerk (daily user) | Creates and submits invoices, follows up overdue | Less re-keying, a clear exception list, one place to see what is missing |
-| Dispatcher (secondary) | Drivers, loads, broker updates | Load records that are right; not chased twice for the same paperwork |
-| Safety / compliance (later) | DQF, inspections, insurance | Expiry flags with evidence; never a compliance verdict |
+| Owner (buyer)                              | Signs, pays, owns cash flow and factoring                                    | Faster payment, fewer rejections, cost per load visible                                                  |
+| A/R billing clerk (daily user)             | Creates and submits invoices, follows up overdue                             | Less re-keying, a clear exception list, one place to see what is missing                                 |
+| Dispatcher (secondary)                     | Drivers, loads, broker updates                                               | Load records that are right; not chased twice for the same paperwork                                     |
+| Safety / compliance (later)                | DQF, inspections, insurance                                                  | Expiry flags with evidence; never a compliance verdict                                                   |
 
 Owner-operators (1–5 trucks) are a secondary, land-and-expand persona, not
 the first buyer. Pure dispatchers do not own invoicing and are not buyers.
@@ -197,12 +197,12 @@ schema is in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md). Summary by agent:
 Full pricing model in [PRICING_MODEL.md](PRICING_MODEL.md). Summary —
 **hypotheses to validate in interviews, not market rates:**
 
-| Tier | Price (hypothesis) | For |
-|---|---|---|
-| Starter | $199/month | Smallest carriers in the segment, core load-to-invoice |
-| Growth | $499/month | Mid-segment, higher volume, more integrations |
-| Professional | $999/month | Upper segment, full agent set, priority supervision |
-| Enterprise | Custom | Larger or custom-integration customers |
+| Tier         | Price (hypothesis) | For                                                    |
+| ------------ | ------------------ | ------------------------------------------------------ |
+| Starter      | $199/month         | Smallest carriers in the segment, core load-to-invoice |
+| Growth       | $499/month         | Mid-segment, higher volume, more integrations          |
+| Professional | $999/month         | Upper segment, full agent set, priority supervision    |
+| Enterprise   | Custom             | Larger or custom-integration customers                 |
 
 Onboarding fees, usage-based pricing (per load / per document above the
 tier allowance), and managed human-supervision services are part of the
@@ -302,17 +302,17 @@ unverified integration, price, or regulatory claim.
 
 ## 14. Checklist traceability (v0.1.3)
 
-| Checklist item | Status | Evidence |
-|---|---|---|
-| Finalize product positioning | DONE | Section 1 |
-| Define managed GaaS delivery model | DONE | Section 4 |
-| Define initial customer segment | DONE | Section 5 + CUSTOMER_DISCOVERY.md |
-| Define MVP scope | DONE | Section 6 |
-| Define service boundaries | DONE | Section 7 |
-| Define initial pricing hypotheses | DONE | Section 8 + PRICING_MODEL.md |
-| Define onboarding process | DONE | Section 9 |
-| Define support responsibilities | DONE | Section 10 |
-| Create product requirements document | DONE | This document |
+| Checklist item                       | Status | Evidence                          |
+| ------------------------------------ | ------ | --------------------------------- |
+| Finalize product positioning         | DONE   | Section 1                         |
+| Define managed GaaS delivery model   | DONE   | Section 4                         |
+| Define initial customer segment      | DONE   | Section 5 + CUSTOMER_DISCOVERY.md |
+| Define MVP scope                     | DONE   | Section 6                         |
+| Define service boundaries            | DONE   | Section 7                         |
+| Define initial pricing hypotheses    | DONE   | Section 8 + PRICING_MODEL.md      |
+| Define onboarding process            | DONE   | Section 9                         |
+| Define support responsibilities      | DONE   | Section 10                        |
+| Create product requirements document | DONE   | This document                     |
 
 **Version status: COMPLETE.** All nine items are defined. The definitions
 are hypotheses where labelled; validation remains with v0.1.1/v0.1.2 and the

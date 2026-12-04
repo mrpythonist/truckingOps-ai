@@ -1,0 +1,152 @@
+import { afterAll, describe, expect, it } from 'vitest';
+import { pool, query } from '../src/db';
+import { closeTestResources } from './helpers';
+
+describe('migrations and seed data', () => {
+  afterAll(async () => {
+    await closeTestResources();
+  });
+
+  it('all ten migrations are applied', async () => {
+    const rows = await query<{ version: string }>(
+      `SELECT version FROM schema_migrations ORDER BY version`,
+    );
+    expect(rows.map((r) => r.version)).toEqual([
+      '001',
+      '002',
+      '003',
+      '004',
+      '005',
+      '006',
+      '007',
+      '008',
+      '009',
+      '010',
+    ]);
+  });
+
+  it('every table from DATABASE_SCHEMA.md exists', async () => {
+    const expected = [
+      'organizations',
+      'users',
+      'roles',
+      'permissions',
+      'role_permissions',
+      'refresh_tokens',
+      'email_verification_tokens',
+      'password_reset_tokens',
+      'idempotency_keys',
+      'audit_logs',
+      'fleets',
+      'trucks',
+      'trailers',
+      'drivers',
+      'brokers',
+      'customers',
+      'loads',
+      'load_stops',
+      'rate_confirmations',
+      'documents',
+      'document_extractions',
+      'invoices',
+      'invoice_line_items',
+      'payments',
+      'integrations',
+      'integration_credentials',
+      'agents',
+      'agent_versions',
+      'agent_executions',
+      'workflows',
+      'workflow_executions',
+      'approvals',
+      'exceptions',
+      'notifications',
+      'subscriptions',
+      'usage_records',
+    ];
+    const rows = await query<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`,
+    );
+    const names = new Set(rows.map((r) => r.table_name));
+    for (const table of expected) {
+      expect(names.has(table), `missing table ${table}`).toBe(true);
+    }
+  });
+
+  it('seeds the five platform roles, all permission keys, eight agents and seven workflows', async () => {
+    const roles = await query<{ name: string }>(
+      `SELECT name FROM roles WHERE organization_id IS NULL`,
+    );
+    expect(roles.map((r) => r.name).sort()).toEqual([
+      'Dispatcher',
+      'Office/AR Clerk',
+      'Owner',
+      'Platform Admin',
+      'Safety',
+    ]);
+    const perms = await query<{ key: string }>(`SELECT key FROM permissions`);
+    expect(perms.length).toBe(29);
+    const agents = await query<{ key: string }>(`SELECT key FROM agents`);
+    expect(agents.length).toBe(8);
+    const workflows = await query<{ key: string }>(`SELECT key FROM workflows`);
+    expect(workflows.length).toBe(7);
+  });
+
+  it('the audit log is append-only: UPDATE and DELETE are rejected by the database', async () => {
+    const inserted = await query<{ id: string }>(
+      `INSERT INTO audit_logs (actor_type, actor_id, action) VALUES ('system', 'test', 'test.append_only') RETURNING id`,
+    );
+    const id = inserted[0].id;
+    await expect(
+      pool.query(`UPDATE audit_logs SET action = 'tampered' WHERE id = $1`, [id]),
+    ).rejects.toThrow(/append-only/);
+    await expect(pool.query(`DELETE FROM audit_logs WHERE id = $1`, [id])).rejects.toThrow(
+      /append-only/,
+    );
+    await pool.query(`DROP TRIGGER audit_logs_no_update ON audit_logs`);
+    await pool.query(`DELETE FROM audit_logs WHERE id = $1`, [id]);
+    await pool.query(
+      `CREATE TRIGGER audit_logs_no_update BEFORE UPDATE OR DELETE ON audit_logs
+       FOR EACH ROW EXECUTE FUNCTION prevent_audit_log_mutation()`,
+    );
+  });
+
+  it('a load and its stops are created atomically: a failing stop rolls everything back', async () => {
+    const org = await query<{ id: string }>(
+      `INSERT INTO organizations (name) VALUES ('Atomic Carrier') RETURNING id`,
+    );
+    const orgId = org[0].id;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const load = await client.query(
+        `INSERT INTO loads (organization_id, idempotency_key) VALUES ($1, $2) RETURNING id`,
+        [orgId, `atomic-${Date.now()}`],
+      );
+      const loadId = load.rows[0].id as string;
+      await client.query(
+        `INSERT INTO load_stops (organization_id, load_id, stop_type, sequence, address)
+         VALUES ($1, $2, 'pickup', 1, '{"city": "Dallas"}')`,
+        [orgId, loadId],
+      );
+      // Second stop violates the unique (load_id, stop_type, sequence) constraint.
+      await client.query(
+        `INSERT INTO load_stops (organization_id, load_id, stop_type, sequence, address)
+         VALUES ($1, $2, 'pickup', 1, '{"city": "Fort Worth"}')`,
+        [orgId, loadId],
+      );
+      await client.query('COMMIT');
+      throw new Error('second stop should have failed');
+    } catch (err) {
+      if ((err as Error).message === 'second stop should have failed') throw err;
+      await client.query('ROLLBACK');
+    } finally {
+      client.release();
+    }
+    const loads = await query<{ id: string }>(`SELECT id FROM loads WHERE organization_id = $1`, [
+      orgId,
+    ]);
+    expect(loads).toEqual([]);
+    await query(`DELETE FROM organizations WHERE id = $1`, [orgId]);
+  });
+});

@@ -10,12 +10,12 @@ revenue forecast on them. The validation plan is in section 6.
 
 ## 1. Pricing hypotheses
 
-| Tier | Monthly price (hypothesis) | Who it is for |
-|---|---|---|
-| Starter | $199/month | Smallest carriers in the 10–50 truck segment; core load-to-invoice only |
-| Growth | $499/month | Mid-segment carriers; higher volume; more integrations |
-| Professional | $999/month | Upper segment; full agent set; priority supervision |
-| Enterprise | Custom | Larger carriers or custom-integration requirements |
+| Tier         | Monthly price (hypothesis) | Who it is for                                                           |
+| ------------ | -------------------------- | ----------------------------------------------------------------------- |
+| Starter      | $199/month                 | Smallest carriers in the 10–50 truck segment; core load-to-invoice only |
+| Growth       | $499/month                 | Mid-segment carriers; higher volume; more integrations                  |
+| Professional | $999/month                 | Upper segment; full agent set; priority supervision                     |
+| Enterprise   | Custom                     | Larger carriers or custom-integration requirements                      |
 
 These are the Stage 1 hypotheses from Phase 0. They are deliberately
 positioned below the full-TMS prices found in research (Keelway ~$799/month
@@ -33,20 +33,20 @@ Volumes below are starting hypotheses for the interview price tests, not
 measured usage. They will be revised when pilot data shows real loads per
 customer per month.
 
-| Included | Starter ($199) | Growth ($499) | Professional ($999) | Enterprise (custom) |
-|---|---|---|---|---|
-| Load-to-invoice automation (Agents A, B, E) | Yes | Yes | Yes | Yes |
-| Load tracking (Agent C) | No | Yes | Yes | Yes |
-| Broker communication drafts (Agent D) | No | Yes | Yes | Yes |
-| Payment follow-up (Agent F) | No | No | Yes | Yes |
-| Compliance flags (Agent G) | No | No | Yes | Yes |
-| Operations intelligence (Agent H) | Basic report | Yes | Yes | Yes |
-| Loads included per month (hypothesis) | ~100 | ~300 | ~750 | Custom |
-| Email accounts connected | 1 | 2 | 5 | Custom |
-| QuickBooks Online connection | Yes | Yes | Yes | Yes |
-| Samsara / Motive read-only | No | Yes | Yes | Yes |
-| Human supervision | Shared queue | Shared queue | Priority queue | Dedicated |
-| Support | Email | Email, 1 business day | Email + shared channel | Named contact |
+| Included                                    | Starter ($199) | Growth ($499)         | Professional ($999)    | Enterprise (custom) |
+| ------------------------------------------- | -------------- | --------------------- | ---------------------- | ------------------- |
+| Load-to-invoice automation (Agents A, B, E) | Yes            | Yes                   | Yes                    | Yes                 |
+| Load tracking (Agent C)                     | No             | Yes                   | Yes                    | Yes                 |
+| Broker communication drafts (Agent D)       | No             | Yes                   | Yes                    | Yes                 |
+| Payment follow-up (Agent F)                 | No             | No                    | Yes                    | Yes                 |
+| Compliance flags (Agent G)                  | No             | No                    | Yes                    | Yes                 |
+| Operations intelligence (Agent H)           | Basic report   | Yes                   | Yes                    | Yes                 |
+| Loads included per month (hypothesis)       | ~100           | ~300                  | ~750                   | Custom              |
+| Email accounts connected                    | 1              | 2                     | 5                      | Custom              |
+| QuickBooks Online connection                | Yes            | Yes                   | Yes                    | Yes                 |
+| Samsara / Motive read-only                  | No             | Yes                   | Yes                    | Yes                 |
+| Human supervision                           | Shared queue   | Shared queue          | Priority queue         | Dedicated           |
+| Support                                     | Email          | Email, 1 business day | Email + shared channel | Named contact       |
 
 ## 3. Additional revenue
 
@@ -108,11 +108,11 @@ is cut — the price does not stay fixed while costs grow.
 
 ## 7. Checklist traceability (v0.1.3, pricing items)
 
-| Checklist item | Status | Evidence |
-|---|---|---|
-| Define initial pricing hypotheses | DONE | Sections 1–2 of this document |
-| Validate willingness to pay before finalizing pricing | BLOCKED | Section 6; needs interviews + pilot (v0.1.1) |
-| Do not sell unlimited usage without calculating service costs | DONE (rule) | Sections 4–5 |
+| Checklist item                                                | Status      | Evidence                                     |
+| ------------------------------------------------------------- | ----------- | -------------------------------------------- |
+| Define initial pricing hypotheses                             | DONE        | Sections 1–2 of this document                |
+| Validate willingness to pay before finalizing pricing         | BLOCKED     | Section 6; needs interviews + pilot (v0.1.1) |
+| Do not sell unlimited usage without calculating service costs | DONE (rule) | Sections 4–5                                 |
 
 **Version status (pricing part of v0.1.3): COMPLETE as hypotheses.** The
 hypotheses are defined; validation is BLOCKED on interviews and the pilot.

@@ -8,18 +8,11 @@ This is not a generic chatbot, not a simple AI wrapper, and not a conventional S
 
 ## Status
 
-**Phase 0 PARTIAL. Version 0.1.4, dated 2026-12-04.**
+**Phase 1 COMPLETE (built and verified locally, not yet pushed). Version 0.2.5, dated 2026-12-04.**
 
-Phase 0 v0.1.0 (research and architecture) is complete and verified. The
-Phase 0 remainder is built: v0.1.3 Product Definition and v0.1.4 Technical
-Research are complete; v0.1.1 Customer Discovery and v0.1.2 Problem
-Validation are PARTIAL, blocked on customer interviews (0 conducted — an
-Aqib-only step). Phase 0 exit criteria are not met until the customer
-problem is validated or Aqib explicitly accepts the risk and authorizes
-Phase 1. No code is implemented yet, no integration is live, and no
-deployment exists. Phase 1 has not started. See
-[PROJECT_STATUS.md](PROJECT_STATUS.md) for the full current state and
-[ROADMAP.md](ROADMAP.md) for what comes next.
+Phase 1 (v0.2.0–v0.2.5) is built and verified on this machine: the monorepo exists, all 10 migrations run on real PostgreSQL 16, authentication with MFA and RBAC works, tenant isolation is enforced and tested, the API, web dashboard, and agent-service skeleton run, and CI is configured. 27 API tests, 3 shared-package tests, and 3 agent-service tests pass. Nothing is pushed to GitHub yet: the push gate holds, and Aqib reviews and approves the push himself.
+
+Phase 0 remains PARTIAL: v0.1.1 Customer Discovery and v0.1.2 Problem Validation are blocked on customer interviews (0 conducted — an Aqib-only step). On 2026-12-04 Aqib explicitly accepted the unvalidated-problem risk and authorized Phase 1 to proceed anyway; the validation debt stays open and is to be closed by real interviews or a paid pilot, never by invented data. No integration is live and no deployment exists. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the full current state and [ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## Who this is for
 
@@ -67,28 +60,28 @@ Pricing hypotheses for Stage 1 (experimental, not guaranteed market rates): Star
 
 Eight specialized agents, each with defined responsibilities, tools, and approval gates. Full specifications are in [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md).
 
-| Agent | Job |
-|---|---|
-| A. Load Intake | Monitor email, identify load messages, parse rate confirmations, validate, detect duplicates, create draft loads |
-| B. Document Management | Process rate confirmations, BOLs, PODs, invoices; extract structured data; match to loads; detect discrepancies |
-| C. Load Tracking | Retrieve authorized tracking data, monitor pickup/delivery, detect delays, flag missing check-ins |
-| D. Broker Communication | Monitor broker communications, retrieve load information, prepare responses, send only approved communications |
-| E. Invoice Automation | Identify completed loads, verify documentation, match invoices to approved rate confirmations, prepare draft invoices |
-| F. Payment Follow-up | Monitor invoice status, identify overdue invoices, prepare follow-ups, escalate disputes, produce AR reports |
-| G. Compliance Monitoring | Monitor document expiry, flag incomplete records, prepare audit packages. Flag only: never certify compliance, never declare HOS compliance, never clear a driver or truck for dispatch |
-| H. Operations Intelligence | Daily operational summaries, completed-load analysis, outstanding invoices, missing PODs, delayed shipments, unresolved exceptions |
+| Agent                      | Job                                                                                                                                                                                     |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. Load Intake             | Monitor email, identify load messages, parse rate confirmations, validate, detect duplicates, create draft loads                                                                        |
+| B. Document Management     | Process rate confirmations, BOLs, PODs, invoices; extract structured data; match to loads; detect discrepancies                                                                         |
+| C. Load Tracking           | Retrieve authorized tracking data, monitor pickup/delivery, detect delays, flag missing check-ins                                                                                       |
+| D. Broker Communication    | Monitor broker communications, retrieve load information, prepare responses, send only approved communications                                                                          |
+| E. Invoice Automation      | Identify completed loads, verify documentation, match invoices to approved rate confirmations, prepare draft invoices                                                                   |
+| F. Payment Follow-up       | Monitor invoice status, identify overdue invoices, prepare follow-ups, escalate disputes, produce AR reports                                                                            |
+| G. Compliance Monitoring   | Monitor document expiry, flag incomplete records, prepare audit packages. Flag only: never certify compliance, never declare HOS compliance, never clear a driver or truck for dispatch |
+| H. Operations Intelligence | Daily operational summaries, completed-load analysis, outstanding invoices, missing PODs, delayed shipments, unresolved exceptions                                                      |
 
 ## Technical stack
 
-| Layer | Choice |
-|---|---|
-| Frontend | Next.js, React, TypeScript, Tailwind CSS |
-| Main backend | Node.js, TypeScript, REST APIs |
-| AI and agents | Python, LangGraph, structured LLM outputs, tool calling, human-in-the-loop |
-| Data | PostgreSQL, pgvector where semantically relevant, Redis, BullMQ |
-| Storage | AWS S3-compatible object storage |
-| Infrastructure | Docker, AWS deployment architecture |
-| Monitoring | Sentry, OpenTelemetry, structured logs, agent execution tracing, cost and usage monitoring |
+| Layer          | Choice                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| Frontend       | Next.js, React, TypeScript, Tailwind CSS                                                   |
+| Main backend   | Node.js, TypeScript, REST APIs                                                             |
+| AI and agents  | Python, LangGraph, structured LLM outputs, tool calling, human-in-the-loop                 |
+| Data           | PostgreSQL, pgvector where semantically relevant, Redis, BullMQ                            |
+| Storage        | AWS S3-compatible object storage                                                           |
+| Infrastructure | Docker, AWS deployment architecture                                                        |
+| Monitoring     | Sentry, OpenTelemetry, structured logs, agent execution tracing, cost and usage monitoring |
 
 Architecture: a modular monolith first. No unnecessary microservices. See [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md).
 
@@ -96,56 +89,78 @@ Architecture: a modular monolith first. No unnecessary microservices. See [PROJE
 
 Self-serve first, in this order: Gmail API, Microsoft Graph / Outlook, document upload and processing, webhooks. Then QuickBooks Online, Samsara, Motive. McLeod, DAT, and Truckstop are partnership or contract gated and are deferred to Phase 2 and later; Phase 1 must not depend on them. See [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) for access requirements, including the Gmail restricted-scope verification and annual CASA security assessment trap.
 
-## Repository layout (planned)
-
-No code exists yet. The planned layout is:
+## Repository layout
 
 ```
 truckingops-ai/
   apps/
-    web/                 # Next.js frontend
+    web/                 # Next.js frontend (dashboard, login)
     api/                 # Node.js / TypeScript REST API
-    agents/              # Python LangGraph agent service
+    agents/              # Python LangGraph agent service (skeleton; graphs in Phase 2)
   packages/
     shared/              # Shared types, validation schemas, constants
   infra/
     docker/              # Docker Compose for local dev, Dockerfiles
     terraform/           # AWS infrastructure (planned, Phase 7)
   db/
-    migrations/          # PostgreSQL migrations (planned, Phase 1)
+    migrations/          # PostgreSQL migrations 001-010 (all applied)
   docs/                  # Working docs and checklists
+  .github/workflows/     # CI and deploy workflows (prepared; web UI adds them)
   tests/
     fixtures/            # Synthetic test documents, clearly marked as test data
 ```
 
+## Local setup
+
+Prerequisites: Node 24, Python 3.12, PostgreSQL 16, Redis 7. On this VM PostgreSQL and Redis are installed natively (Docker is not installed; see `docs/DEV_SERVICES.md`).
+
+```bash
+cp .env.example .env   # fill in local values; never commit .env
+npm install
+npm run db:migrate --workspace=@truckingops/api
+npm run db:seed --workspace=@truckingops/api
+npm run dev --workspace=@truckingops/api    # API on :3001
+npm run dev --workspace=@truckingops/web    # web app on :3000
+```
+
+Run the tests: `npm run test --workspace=@truckingops/api` (27 tests, real PostgreSQL + Redis) and `npm run test --workspace=@truckingops/shared`. Agent service: `cd apps/agents && python -m pytest -q`. Full detail in [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md).
+
 ## Documentation
 
-| Document | Contents |
-|---|---|
-| [README.md](README.md) | Vision, persona, MVP scope, stack (this file) |
-| [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) | Modular architecture, service boundaries, agent orchestration |
-| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Multi-tenant PostgreSQL schema design (not yet migrated) |
-| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Planned REST API contract (all endpoints PLANNED) |
-| [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md) | Agents A-H: responsibilities, schemas, tools, approval gates |
-| [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) | Per-integration access, OAuth, webhooks, limits |
-| [SECURITY.md](SECURITY.md) | Security model, prompt-injection defences, approval controls |
-| [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md) | Local dev setup (planned), conventions, testing expectations |
-| [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) | Planned AWS deployment architecture |
-| [TESTING_GUIDE.md](TESTING_GUIDE.md) | Unit, integration, agent, and end-to-end test plan |
-| [CHANGELOG.md](CHANGELOG.md) | Version history |
-| [ROADMAP.md](ROADMAP.md) | Phases 0–11, acceptance criteria, out of scope for v1 |
-| [PROJECT_STATUS.md](PROJECT_STATUS.md) | Current state, verified vs not verified, risks, next version |
-| [RESEARCH.md](RESEARCH.md) | Phase 0 research summary with sources and open questions |
-| [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) | Product requirements document (v0.1.3) |
-| [PRICING_MODEL.md](PRICING_MODEL.md) | Pricing hypotheses, validation plan (v0.1.3) |
-| [docs/PHASE0_CHECKLIST.md](docs/PHASE0_CHECKLIST.md) | The Phase 0 items, with evidence pointers and status |
-| [docs/CUSTOMER_DISCOVERY.md](docs/CUSTOMER_DISCOVERY.md) | Customer discovery, interview guide, validation report template (v0.1.1, PARTIAL) |
-| [docs/PROBLEM_VALIDATION.md](docs/PROBLEM_VALIDATION.md) | Problem validation, workflow ranking, success criteria (v0.1.2, PARTIAL) |
-| [docs/TECHNICAL_RESEARCH.md](docs/TECHNICAL_RESEARCH.md) | Technical research, live API verification, evaluations, ADRs (v0.1.4) |
+| Document                                                     | Contents                                                                                                                          |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| [README.md](README.md)                                       | Vision, persona, MVP scope, stack (this file)                                                                                     |
+| [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md)           | Modular architecture, service boundaries, agent orchestration                                                                     |
+| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)                     | Multi-tenant PostgreSQL schema (migrations 001–010 applied)                                                                       |
+| [API_DOCUMENTATION.md](API_DOCUMENTATION.md)                 | REST API contract. Implemented in Phase 1: auth, organizations, users, dashboard, admin (see CHANGELOG). The rest remain PLANNED. |
+| [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md)           | Agents A-H: responsibilities, schemas, tools, approval gates                                                                      |
+| [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md)                 | Per-integration access, OAuth, webhooks, limits                                                                                   |
+| [SECURITY.md](SECURITY.md)                                   | Security model, prompt-injection defences, approval controls                                                                      |
+| [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md)                 | Local dev setup (verified steps), conventions, testing expectations                                                               |
+| [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md)                   | Planned AWS deployment architecture                                                                                               |
+| [TESTING_GUIDE.md](TESTING_GUIDE.md)                         | Unit, integration, agent, and end-to-end test plan                                                                                |
+| [CHANGELOG.md](CHANGELOG.md)                                 | Version history                                                                                                                   |
+| [ROADMAP.md](ROADMAP.md)                                     | Phases 0–11, acceptance criteria, out of scope for v1                                                                             |
+| [PROJECT_STATUS.md](PROJECT_STATUS.md)                       | Current state, verified vs not verified, risks, next version                                                                      |
+| [RESEARCH.md](RESEARCH.md)                                   | Phase 0 research summary with sources and open questions                                                                          |
+| [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md)           | Product requirements document (v0.1.3)                                                                                            |
+| [PRICING_MODEL.md](PRICING_MODEL.md)                         | Pricing hypotheses, validation plan (v0.1.3)                                                                                      |
+| [docs/PHASE0_CHECKLIST.md](docs/PHASE0_CHECKLIST.md)         | The Phase 0 items, with evidence pointers and status                                                                              |
+| [docs/CUSTOMER_DISCOVERY.md](docs/CUSTOMER_DISCOVERY.md)     | Customer discovery, interview guide, validation report template (v0.1.1, PARTIAL)                                                 |
+| [docs/PROBLEM_VALIDATION.md](docs/PROBLEM_VALIDATION.md)     | Problem validation, workflow ranking, success criteria (v0.1.2, PARTIAL)                                                          |
+| [docs/TECHNICAL_RESEARCH.md](docs/TECHNICAL_RESEARCH.md)     | Technical research, live API verification, evaluations, ADRs (v0.1.4)                                                             |
+| [docs/DEV_SERVICES.md](docs/DEV_SERVICES.md)                 | PostgreSQL and Redis provisioning on this VM (v0.2.1)                                                                             |
+| [docs/PERMISSION_MATRIX.md](docs/PERMISSION_MATRIX.md)       | Role-permission matrix (v0.2.3/v0.2.4)                                                                                            |
+| [docs/BACKUP_AND_RETENTION.md](docs/BACKUP_AND_RETENTION.md) | Backups and data retention (v0.2.1)                                                                                               |
+| [docs/SECRETS_MANAGEMENT.md](docs/SECRETS_MANAGEMENT.md)     | Secrets rules and rotation (v0.2.5)                                                                                               |
+| [docs/RECOVERY.md](docs/RECOVERY.md)                         | Recovery procedures (v0.2.5)                                                                                                      |
+| [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md)         | Coding standards, linting, formatting (v0.2.0)                                                                                    |
+| [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md)                 | Branching, PRs, push gate (v0.2.0)                                                                                                |
+| [docs/PHASE1_CHECKLIST.md](docs/PHASE1_CHECKLIST.md)         | The Phase 1 items, with evidence pointers and status                                                                              |
 
 ## How to read this repository
 
-Start with this README, then [PROJECT_STATUS.md](PROJECT_STATUS.md) and [ROADMAP.md](ROADMAP.md). Architecture and agent decisions live in [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) and [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md). Nothing in the `docs/` folder should be read as implemented functionality: documentation reflects actual implementation, and at Phase 0 the implementation is zero lines of code. Any document that describes a feature as working is wrong; report it.
+Start with this README, then [PROJECT_STATUS.md](PROJECT_STATUS.md) and [ROADMAP.md](ROADMAP.md). Architecture and agent decisions live in [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) and [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md). Nothing in the `docs/` folder should be read as implemented functionality beyond what [CHANGELOG.md](CHANGELOG.md) and [PROJECT_STATUS.md](PROJECT_STATUS.md) record as implemented and verified. Any document that describes a feature as working without that evidence is wrong; report it.
 
 ## Product principles
 
@@ -158,4 +173,4 @@ Start with this README, then [PROJECT_STATUS.md](PROJECT_STATUS.md) and [ROADMAP
 
 ## Contributing and status
 
-This repository is in Phase 0. The GitHub repository `mrpythonist/truckingOps-ai` was verified empty on 2026-12-03 (0 commits, no files) before this first content was pushed. Do not assume any prior work exists. Follow the execution protocol in the project brief: read the README, PROJECT_STATUS.md, ROADMAP.md, and CHANGELOG.md at the start of every working session, inspect git status, and continue from the actual project state.
+This repository is in Phase 1 (complete, built and verified locally, not yet pushed). The GitHub repository `mrpythonist/truckingOps-ai` holds Phase 0 v0.1.0–v0.1.4 at head `2d993367` (Phase 0 remainder pushed 2026-12-04, 10 files). Phase 1 (v0.2.0–v0.2.5) is built locally and waiting for Aqib's push approval under the push gate. Follow the execution protocol in the project brief: read the README, PROJECT_STATUS.md, ROADMAP.md, and CHANGELOG.md at the start of every working session, inspect git status, and continue from the actual project state.

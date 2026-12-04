@@ -1,0 +1,12 @@
+FROM node:24-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/
+COPY apps/web/package.json apps/web/
+RUN npm install --workspace=apps/web --no-audit --no-fund
+COPY packages/shared packages/shared
+COPY apps/web apps/web
+RUN npm run build --workspace=apps/web
+ENV NODE_ENV=production
+EXPOSE 3000
+CMD ["npm", "run", "start", "--workspace=apps/web"]

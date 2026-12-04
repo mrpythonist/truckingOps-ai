@@ -1,0 +1,17 @@
+# Prettier does not reformat Phase 0 documents that Phase 1 did not change.
+# Those files predate the formatter; reformatting them would churn every
+# line of prose. Files Phase 1 creates or edits are formatted.
+AGENT_SPECIFICATIONS.md
+API_DOCUMENTATION.md
+DEPLOYMENT_GUIDE.md
+INTEGRATION_GUIDE.md
+RESEARCH.md
+TESTING_GUIDE.md
+docs/CUSTOMER_DISCOVERY.md
+docs/PHASE0_CHECKLIST.md
+docs/PROBLEM_VALIDATION.md
+docs/TECHNICAL_RESEARCH.md
+node_modules
+package-lock.json
+
+.env.example

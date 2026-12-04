@@ -1,6 +1,6 @@
 # Database Schema
 
-Status: **DESIGN, Phase 0. Not yet migrated. No database exists, no migration has run, and no tables have been created.** This document is the design that Phase 1 migrations will implement. If the implementation diverges from this document, the document must be updated in the same change.
+Status: **IMPLEMENTED, Phase 1 (2026-12-04). Migrations 001–010 applied on real PostgreSQL 16; see `db/migrations/`. This document is the design that Phase 1 migrations implemented. If the implementation diverges from this document, the document must be updated in the same change.**
 
 ## 1. Principles
 
@@ -247,6 +247,39 @@ Append-only. No updates, no deletes through the application.
 - `id UUID PK`, `organization_id UUID FK organizations`, `user_id UUID FK users`, `actor_type TEXT NOT NULL` (user, agent, system, admin), `actor_id TEXT NOT NULL`, `action TEXT NOT NULL`, `subject_type TEXT`, `subject_id UUID`, `details JSONB`, `ip_address INET`, `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`.
 - Index: `organization_id`, `actor_id`, `action`, `subject_type`, `subject_id`, `created_at`.
 - Retention: audit logs are retained for the life of the tenant plus the retention period defined in the contract; deletion is a platform-admin operation with its own audit record, not a routine cleanup.
+- Enforcement (Phase 1): a database trigger rejects UPDATE and DELETE on `audit_logs` (tested in `apps/api/tests/migrations.test.ts`).
+
+### 4.1a Authentication support tables (added in Phase 1, migration 001)
+
+These tables were not named in the Phase 0 design; they are recorded here because the implementation added them and this document must match the implementation.
+
+**refresh_tokens**
+
+Opaque refresh tokens, stored as a SHA-256 hash, rotated on use.
+
+- `id UUID PK`, `user_id UUID NOT NULL FK users`, `token_hash TEXT NOT NULL`, `expires_at TIMESTAMPTZ NOT NULL`, `revoked_at TIMESTAMPTZ`, `created_at`.
+- Index: `user_id`, `token_hash`.
+
+**email_verification_tokens**
+
+Single-use email verification tokens, hashed, 24-hour expiry.
+
+- `id UUID PK`, `user_id UUID NOT NULL FK users`, `token_hash TEXT NOT NULL`, `expires_at TIMESTAMPTZ NOT NULL`, `used_at TIMESTAMPTZ`, `created_at`.
+- Index: `user_id`.
+
+**password_reset_tokens**
+
+Single-use password reset tokens, hashed, 1-hour expiry.
+
+- `id UUID PK`, `user_id UUID NOT NULL FK users`, `token_hash TEXT NOT NULL`, `expires_at TIMESTAMPTZ NOT NULL`, `used_at TIMESTAMPTZ`, `created_at`.
+- Index: `user_id`.
+
+**idempotency_keys**
+
+Stored idempotency keys with the original response, scoped per organization.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `key TEXT NOT NULL`, `request_hash TEXT NOT NULL`, `response_status INT NOT NULL`, `response_body JSONB NOT NULL`, `created_at`.
+- Unique: `(organization_id, key)`. Retained at least 30 days.
 
 ### 4.10 Billing and usage
 
@@ -262,9 +295,9 @@ One row per metered unit of work, or an aggregated daily rollup per tenant per m
 - `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `metric TEXT NOT NULL` (agent_execution, document_processed, llm_tokens, api_request, storage_gb, human_review_minutes), `quantity NUMERIC NOT NULL`, `unit_cost_cents INT`, `agent_execution_id UUID FK agent_executions`, `recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `created_at`.
 - Index: `organization_id`, `metric`, `recorded_at`.
 
-## 5. Migration plan (Phase 1)
+## 5. Migration plan (Phase 1 — implemented 2026-12-04)
 
-Migrations are numbered and applied in order. Planned sequence:
+Migrations are numbered and applied in order. All 10 applied on PostgreSQL 16.15 on 2026-12-04; full down/up round-trip verified on the test database.
 
 1. `001` platform: organizations, users, roles, permissions, role_permissions, audit_logs.
 2. `002` fleet and parties: fleets, trucks, trailers, drivers, brokers, customers.

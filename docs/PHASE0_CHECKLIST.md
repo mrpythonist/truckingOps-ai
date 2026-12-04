@@ -46,3 +46,58 @@ All 15 Phase 0 items from the first execution instruction, checked with evidence
 
 - [x] **15. Create all foundational project documentation.**
   Evidence: the documentation set in this repository: README.md, PROJECT_ARCHITECTURE.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, AGENT_SPECIFICATIONS.md, INTEGRATION_GUIDE.md, SECURITY.md, DEVELOPMENT_GUIDE.md, DEPLOYMENT_GUIDE.md, TESTING_GUIDE.md, CHANGELOG.md, ROADMAP.md, PROJECT_STATUS.md, RESEARCH.md, docs/PHASE0_CHECKLIST.md (this file), and .gitignore. Every document is honest about status: Phase 0 is research and architecture only, no code is implemented, no integration is live, no test has run.
+
+## Phase 0 remainder (v0.1.1–v0.1.4), 2026-12-04
+
+Phase 0 v0.1.0 above is the 15-item research set. The master checklist
+(Phases 0–11) adds four more Phase 0 versions. Their status, with evidence:
+
+### v0.1.1 Customer Discovery — PARTIAL, BLOCKED on interviews
+
+- [x] Define ideal customer profile. Evidence: [CUSTOMER_DISCOVERY.md](CUSTOMER_DISCOVERY.md) section 1.
+- [x] Treat carriers operating approximately 10–50 trucks as an initial hypothesis, not a proven segment. Evidence: [CUSTOMER_DISCOVERY.md](CUSTOMER_DISCOVERY.md) section 2, with falsification conditions.
+- [x] Identify owners and operations managers. Evidence: [CUSTOMER_DISCOVERY.md](CUSTOMER_DISCOVERY.md) sections 1 and 3.
+- [x] Create customer interview questions. Evidence: [CUSTOMER_DISCOVERY.md](CUSTOMER_DISCOVERY.md) section 4 (21 questions + protocol).
+- [~] Identify actual repetitive administrative tasks. PARTIAL: [CUSTOMER_DISCOVERY.md](CUSTOMER_DISCOVERY.md) section 5, from research; "actual" confirmation needs interviews.
+- [x] Research current employee workflows. Evidence: [CUSTOMER_DISCOVERY.md](CUSTOMER_DISCOVERY.md) section 6, from research.
+- [x] Identify existing software and integrations. Evidence: [CUSTOMER_DISCOVERY.md](CUSTOMER_DISCOVERY.md) section 7, from research.
+- [ ] Estimate customer willingness to pay. BLOCKED: no interviews, no data. Method defined in [CUSTOMER_DISCOVERY.md](CUSTOMER_DISCOVERY.md) section 8.
+- [ ] Document customer objections. BLOCKED: only anticipated objections (hypotheses) in [CUSTOMER_DISCOVERY.md](CUSTOMER_DISCOVERY.md) section 9; real objections need interviews.
+- [ ] Create a customer validation report. BLOCKED: template only in [CUSTOMER_DISCOVERY.md](CUSTOMER_DISCOVERY.md) section 10; 0 interviews.
+
+### v0.1.2 Problem Validation — PARTIAL, BLOCKED on customer validation
+
+- [~] Identify the most expensive repetitive workflow. PARTIAL: ranking in [PROBLEM_VALIDATION.md](PROBLEM_VALIDATION.md) section 1, from research; unconfirmed without carriers.
+- [~] Quantify current manual effort where possible. PARTIAL: [PROBLEM_VALIDATION.md](PROBLEM_VALIDATION.md) section 2; figures are vendor/secondary claims.
+- [~] Estimate potential time savings. PARTIAL: [PROBLEM_VALIDATION.md](PROBLEM_VALIDATION.md) section 3; hypotheses with arithmetic shown.
+- [x] Identify automation risks. Evidence: [PROBLEM_VALIDATION.md](PROBLEM_VALIDATION.md) section 4.
+- [x] Identify required human approval points. Evidence: [PROBLEM_VALIDATION.md](PROBLEM_VALIDATION.md) section 5.
+- [~] Select the first commercially valuable workflow. PARTIAL: load-to-invoice selected with rationale and validation conditions in [PROBLEM_VALIDATION.md](PROBLEM_VALIDATION.md) section 6.
+- [x] Define measurable success criteria. Evidence: [PROBLEM_VALIDATION.md](PROBLEM_VALIDATION.md) section 7; criteria and methods defined, baseline/target values TBD pending pilot.
+
+### v0.1.3 Product Definition — COMPLETE
+
+- [x] Finalize product positioning. Evidence: [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) section 1.
+- [x] Define managed GaaS delivery model. Evidence: [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) section 4.
+- [x] Define initial customer segment. Evidence: [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) section 5.
+- [x] Define MVP scope. Evidence: [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) section 6.
+- [x] Define service boundaries. Evidence: [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) section 7.
+- [x] Define initial pricing hypotheses. Evidence: [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) section 8 and [PRICING_MODEL.md](../PRICING_MODEL.md).
+- [x] Define onboarding process. Evidence: [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) section 9.
+- [x] Define support responsibilities. Evidence: [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) section 10.
+- [x] Create product requirements document. Evidence: [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md).
+
+### v0.1.4 Technical Research — COMPLETE
+
+- [x] Verify integration API availability. Evidence: [TECHNICAL_RESEARCH.md](TECHNICAL_RESEARCH.md) section 1 — all 8 provider documentation pages opened and read live 2026-12-04.
+- [x] Review API authentication requirements. Evidence: [TECHNICAL_RESEARCH.md](TECHNICAL_RESEARCH.md) section 2.
+- [x] Review API pricing and commercial restrictions. Evidence: [TECHNICAL_RESEARCH.md](TECHNICAL_RESEARCH.md) section 3; unverified prices labelled as such.
+- [x] Evaluate email integration options. Evidence: [TECHNICAL_RESEARCH.md](TECHNICAL_RESEARCH.md) section 4.
+- [x] Evaluate document extraction options. Evidence: [TECHNICAL_RESEARCH.md](TECHNICAL_RESEARCH.md) section 5.
+- [x] Evaluate agent orchestration options. Evidence: [TECHNICAL_RESEARCH.md](TECHNICAL_RESEARCH.md) section 6; LangGraph 1.2.25 verified live on PyPI.
+- [x] Evaluate infrastructure costs. Evidence: [TECHNICAL_RESEARCH.md](TECHNICAL_RESEARCH.md) section 7 — cost model fixed; numeric estimate deferred to Phase 1 (no fabricated figures).
+- [x] Finalize technical architecture. Evidence: [TECHNICAL_RESEARCH.md](TECHNICAL_RESEARCH.md) section 8, ADR-001 to ADR-008.
+
+### Phase 0 exit criteria — NOT YET MET, RISK ACCEPTED 2026-12-04
+
+A clearly defined product (done), a validated customer problem (**not done** — 0 interviews), a documented architecture (done), an integration plan (done, live-verified), a pricing hypothesis (done), measurable MVP acceptance criteria (done, values TBD). **Decision 2026-12-04 07:36 PKT: Aqib accepted the unvalidated-problem risk and authorized Phase 1. The interview debt stays open: v0.1.1 and v0.1.2 remain BLOCKED until real interviews or a paid pilot validate the problem.**

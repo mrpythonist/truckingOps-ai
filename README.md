@@ -8,9 +8,18 @@ This is not a generic chatbot, not a simple AI wrapper, and not a conventional S
 
 ## Status
 
-**Phase 0 complete. Version 0.1.0, dated 2026-12-03.**
+**Phase 0 PARTIAL. Version 0.1.4, dated 2026-12-04.**
 
-Phase 0 is research and architecture only. No code is implemented yet, no integration is live, and no deployment exists. Phase 1 has not started. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the full current state and [ROADMAP.md](ROADMAP.md) for what comes next.
+Phase 0 v0.1.0 (research and architecture) is complete and verified. The
+Phase 0 remainder is built: v0.1.3 Product Definition and v0.1.4 Technical
+Research are complete; v0.1.1 Customer Discovery and v0.1.2 Problem
+Validation are PARTIAL, blocked on customer interviews (0 conducted — an
+Aqib-only step). Phase 0 exit criteria are not met until the customer
+problem is validated or Aqib explicitly accepts the risk and authorizes
+Phase 1. No code is implemented yet, no integration is live, and no
+deployment exists. Phase 1 has not started. See
+[PROJECT_STATUS.md](PROJECT_STATUS.md) for the full current state and
+[ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## Who this is for
 
@@ -124,10 +133,15 @@ truckingops-ai/
 | [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) | Planned AWS deployment architecture |
 | [TESTING_GUIDE.md](TESTING_GUIDE.md) | Unit, integration, agent, and end-to-end test plan |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
-| [ROADMAP.md](ROADMAP.md) | Phases 0-8, acceptance criteria, out of scope for v1 |
+| [ROADMAP.md](ROADMAP.md) | Phases 0–11, acceptance criteria, out of scope for v1 |
 | [PROJECT_STATUS.md](PROJECT_STATUS.md) | Current state, verified vs not verified, risks, next version |
 | [RESEARCH.md](RESEARCH.md) | Phase 0 research summary with sources and open questions |
-| [docs/PHASE0_CHECKLIST.md](docs/PHASE0_CHECKLIST.md) | The 15 Phase 0 items, all checked, with evidence pointers |
+| [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) | Product requirements document (v0.1.3) |
+| [PRICING_MODEL.md](PRICING_MODEL.md) | Pricing hypotheses, validation plan (v0.1.3) |
+| [docs/PHASE0_CHECKLIST.md](docs/PHASE0_CHECKLIST.md) | The Phase 0 items, with evidence pointers and status |
+| [docs/CUSTOMER_DISCOVERY.md](docs/CUSTOMER_DISCOVERY.md) | Customer discovery, interview guide, validation report template (v0.1.1, PARTIAL) |
+| [docs/PROBLEM_VALIDATION.md](docs/PROBLEM_VALIDATION.md) | Problem validation, workflow ranking, success criteria (v0.1.2, PARTIAL) |
+| [docs/TECHNICAL_RESEARCH.md](docs/TECHNICAL_RESEARCH.md) | Technical research, live API verification, evaluations, ADRs (v0.1.4) |
 
 ## How to read this repository
 

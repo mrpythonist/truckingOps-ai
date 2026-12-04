@@ -1,107 +1,435 @@
 # Roadmap
 
-Status: Phase 0 complete (v0.1.0, 2026-12-03). Phase 1 is next and has not started. This roadmap is the plan; a phase is complete only when its acceptance criteria are met, its tests pass, and the change is recorded in [CHANGELOG.md](CHANGELOG.md) and [PROJECT_STATUS.md](PROJECT_STATUS.md).
+Status: Phase 0 is PARTIAL (v0.1.0 verified 2026-12-03; v0.1.1 and v0.1.2
+BLOCKED on customer interviews; v0.1.3 and v0.1.4 complete 2026-12-04).
+Phase 1 has not started. This roadmap is the plan; a phase is complete only
+when its acceptance criteria are met, its tests pass, and the change is
+recorded in [CHANGELOG.md](CHANGELOG.md) and [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-## Phase 0: Research and architecture (complete, v0.1.0)
+## Numbering reconciliation (2026-12-04)
 
-Research the US trucking operational workflow, identify customer pain points, research integration requirements, define product boundaries, document architecture, define the database design, define the security model, and create the project roadmap.
+This roadmap now follows the master checklist
+(`~/workspace/user/files/TruckingOps_AI_Ultimate_Project_Checklist.txt`,
+Phases 0–11, versions v0.1.0 to v2.0.0), which supersedes the older Phase
+0–8 numbering this file used before 2026-12-04. The work itself has not
+changed; it has been re-numbered. Mapping from old to new:
 
-Acceptance criteria (all met):
-- The operational workflow is documented from sources, with the document chain (rate confirmation, BOL, POD, invoice, payment) and the first persona named.
-- Integration availability is established per provider, with self-serve versus partnership-gated split and official documentation links.
-- The modular architecture, database schema, API contract, agent specifications, integration guide, security model, development guide, deployment guide, and test plan are written and honest about status.
-- Competitor prices are labelled as secondary compilations, not live-verified facts.
-- Everything that could not be verified is listed in [RESEARCH.md](RESEARCH.md) and [PROJECT_STATUS.md](PROJECT_STATUS.md).
-- The 15 Phase 0 checklist items are checked with evidence pointers in [docs/PHASE0_CHECKLIST.md](docs/PHASE0_CHECKLIST.md).
+| Old numbering | New numbering (checklist) |
+|---|---|
+| Phase 0: Research and architecture (v0.1.0) | Phase 0: Business Validation & Product Discovery (v0.1.0–v0.1.4) |
+| Phase 1: Platform foundation (v0.2.0) | Phase 1: Project Foundation & Engineering Infrastructure (v0.2.0–v0.2.5) |
+| — (no equivalent; platform/CX was folded into Phase 1) | Phase 2: Core GaaS Platform & Customer Experience (v0.3.0–v0.3.6) |
+| Phase 2: Load Intake Agent (v0.3.0) | Phase 3: First Production Agent — Load Intake (v0.4.0–v0.4.5) |
+| Phase 3: Document Management Agent (v0.4.0) | Phase 4: Document Management Agent (v0.5.0–v0.5.5) |
+| Phase 4: Invoice Automation Agent (v0.5.0) | Phase 5: Invoice Automation & Financial Workflows (v0.6.0–v0.6.6) |
+| Phase 5: Tracking and Communication (v0.6.0) | Phase 6: Tracking, Dispatch & Communication Agents (v0.7.0–v0.7.5) |
+| Phase 6: Payment and Intelligence (v0.7.0) | Phase 7: Payment, Compliance & Business Intelligence (v0.8.0–v0.8.4) |
+| Phase 7: Commercialization (v1.0.0) | Phase 8: Complete GaaS Commercial Platform (v0.9.0–v0.9.5); Phase 9: Security, Reliability & Production Launch (v0.9.6–v0.9.9); Phase 10: Commercial Launch & Revenue Generation (v1.0.0–v1.0.5) |
+| Phase 8: Expansion (v1.1.0 and later) | Phase 11: Scale into a Complete Agentic Operations Company (v1.1.0–v2.0.0) |
 
-## Phase 1: Platform foundation (next, v0.2.0)
+Version numbers for the same work are unchanged (foundation is still
+v0.2.x, load intake is still v0.4.x in the checklist — note the old roadmap
+called load intake v0.3.0; the checklist numbering governs from here on).
 
-Repository setup, development environment, database and migrations, authentication, tenant management, user roles, basic customer dashboard, audit infrastructure.
+## Phase 0: Business Validation & Product Discovery (v0.1.0–v0.1.4) — PARTIAL
+
+Research the US trucking operational workflow, identify customer pain
+points, research integration requirements, define the product, and document
+the architecture.
+
+- **v0.1.0 Industry Research — COMPLETE and VERIFIED 2026-12-03.** The
+  operational workflow is documented from sources, with the document chain
+  (rate confirmation, BOL, POD, invoice, payment) and the first persona
+  named. Integration availability is established per provider, with
+  self-serve versus partnership-gated split and official documentation
+  links. The modular architecture, database schema, API contract, agent
+  specifications, integration guide, security model, development guide,
+  deployment guide, and test plan are written and honest about status.
+  Competitor prices are labelled as secondary compilations, not
+  live-verified facts. Everything that could not be verified is listed in
+  [RESEARCH.md](RESEARCH.md) and [PROJECT_STATUS.md](PROJECT_STATUS.md).
+  The 15 Phase 0 checklist items are checked with evidence pointers in
+  [docs/PHASE0_CHECKLIST.md](docs/PHASE0_CHECKLIST.md).
+- **v0.1.1 Customer Discovery — PARTIAL, BLOCKED 2026-12-04.** Ideal
+  customer profile, segment hypothesis, target roles, and a 21-question
+  interview guide are defined in
+  [docs/CUSTOMER_DISCOVERY.md](docs/CUSTOMER_DISCOVERY.md). Willingness to
+  pay, real customer objections, and the customer validation report are
+  BLOCKED: 0 interviews conducted, Aqib-only work.
+- **v0.1.2 Problem Validation — PARTIAL, BLOCKED 2026-12-04.** Workflow
+  ranking, manual-effort quantification, time-savings hypotheses,
+  automation risks, approval points, first-workflow selection, and
+  measurable success criteria are defined in
+  [docs/PROBLEM_VALIDATION.md](docs/PROBLEM_VALIDATION.md). Validation of
+  the ranking and the baselines is BLOCKED on interviews and a paid pilot.
+- **v0.1.3 Product Definition — COMPLETE 2026-12-04.** Product
+  requirements document ([PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md))
+  and pricing model ([PRICING_MODEL.md](PRICING_MODEL.md)) are written.
+  Positioning, GaaS delivery model, segment, MVP scope, service boundaries,
+  pricing hypotheses, onboarding, and support are defined. Definitions are
+  hypotheses where labelled.
+- **v0.1.4 Technical Research — COMPLETE 2026-12-04.** All 8 provider APIs
+  live-verified 2026-12-04; email, extraction, and orchestration options
+  evaluated; LangGraph 1.2.25 adopted; infrastructure cost model fixed;
+  architecture finalized as ADR-001 to ADR-008 in
+  [docs/TECHNICAL_RESEARCH.md](docs/TECHNICAL_RESEARCH.md).
+
+Phase 0 exit criteria (from the checklist): a clearly defined product, a
+validated customer problem, a documented architecture, an integration plan,
+a pricing hypothesis, and measurable MVP acceptance criteria. **Not yet
+met:** the customer problem is not validated — no interviews, no pilot.
+Phase 0 stays PARTIAL until v0.1.1 and v0.1.2 are unblocked by Aqib's
+interviews, or Aqib explicitly accepts the unvalidated-problem risk and
+authorizes Phase 1. Do not skip ahead silently.
+
+## Phase 1: Project Foundation & Engineering Infrastructure (v0.2.0–v0.2.5) — NOT STARTED
+
+- **v0.2.0 Repository and Development Environment:** organized monorepo;
+  frontend, Node.js backend, Python agent service, Docker development
+  environment, environment management, coding standards, linting and
+  formatting, Git workflow. **Environment note:** Docker, PostgreSQL, and
+  Redis are NOT installed on the working VM; Phase 1 must provision or
+  install them (or documented equivalents) before any migration or
+  integration test can run.
+- **v0.2.1 Database Foundation:** PostgreSQL, tenant-aware structure,
+  migration system, Redis, object storage, indexing strategy, backups, data
+  retention.
+- **v0.2.2 Backend Foundation:** modular architecture, API versioning,
+  request validation, centralized error handling, structured logging,
+  background jobs, queue monitoring, rate limiting, idempotency.
+- **v0.2.3 Authentication and Authorization:** registration, login/logout,
+  sessions, password reset, email verification, RBAC, organization-level
+  permissions, admin access, session expiration, security testing.
+- **v0.2.4 Multi-Tenant Architecture:** organization management, tenant
+  isolation, customer-specific configuration, tenant-aware queries and
+  storage, tenant-level credentials and agent permissions, cross-tenant
+  access prevention, isolation testing.
+- **v0.2.5 CI/CD and Infrastructure:** automated builds and tests,
+  deployment pipelines, secrets management, infrastructure and error
+  monitoring, rollback, recovery procedures.
 
 Acceptance criteria:
-- Repository layout matches [README.md](README.md) and the development environment runs locally (Node 24, Python 3.12, PostgreSQL, Redis, Docker) with documented setup steps that work from a clean checkout.
-- Migrations 001 to 010 from [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) run on PostgreSQL and are reversible where possible.
-- Authentication works (sign-in, session, password reset, MFA for admin and financial approvers) and is tested.
+- Repository layout matches [README.md](README.md) and the development
+  environment runs locally (Node 24, Python 3.12, PostgreSQL, Redis,
+  Docker) with documented setup steps that work from a clean checkout.
+- Migrations 001 to 010 from [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) run
+  on PostgreSQL and are reversible where possible.
+- Authentication works (sign-in, session, password reset, MFA for admin and
+  financial approvers) and is tested.
 - Tenant isolation is enforced and tested: a cross-tenant read by ID fails.
 - RBAC works: the permission matrix is implemented and tested per role.
-- A basic customer dashboard renders real data (loads, approvals, exceptions) with honest empty states and no fabricated metrics.
-- Audit logging records authentication, role changes, and all business actions, and the audit log is append-only.
+- A basic customer dashboard renders real data (loads, approvals,
+  exceptions) with honest empty states and no fabricated metrics.
+- Audit logging records authentication, role changes, and all business
+  actions, and the audit log is append-only.
 - CI runs linting and unit tests on every pull request.
 
-## Phase 2: Load Intake Agent (v0.3.0)
+## Phase 2: Core GaaS Platform & Customer Experience (v0.3.0–v0.3.6) — NOT STARTED
 
-Email integration, email classification, rate confirmation extraction, document parsing, structured validation, duplicate detection, draft load creation, approval workflow.
+- **v0.3.0 Marketing Website:** landing page, GaaS positioning, agent
+  introduction, pricing page, contact/demo forms, SEO foundations, analytics.
+- **v0.3.1 Customer Portal:** dashboard, organization profile, user and
+  role management, fleet/truck/driver/broker management, settings,
+  responsive design.
+- **v0.3.2 Agent Management:** agent directory, configuration, enable/
+  disable, permissions, execution history, health, usage statistics,
+  configuration versions.
+- **v0.3.3 Workflow Management:** definitions, execution records, status,
+  scheduling, retry, failure recovery, cancellation, exception handling.
+- **v0.3.4 Approval Center:** pending approvals, details, document
+  previews, approve/reject, comments, history, configurable policies,
+  escalation notifications.
+- **v0.3.5 Activity and Notifications:** agent and customer timelines,
+  operational alerts, email and in-app notifications, exception
+  notifications, preferences.
+- **v0.3.6 Internal Operations Console:** admin dashboard, customer account
+  management, onboarding status, execution and failed-workflow monitoring,
+  support management, usage monitoring, internal notes.
+
+Acceptance criteria: customers and authorized internal operators can
+securely manage organizations, view agents, monitor operations, and approve
+actions. Nothing in the portal shows fabricated metrics; empty states are
+honest.
+
+## Phase 3: First Production Agent — Load Intake (v0.4.0–v0.4.5) — NOT STARTED
+
+- **v0.4.0 Email Integration:** Gmail OAuth, Microsoft Outlook
+  architecture, secure token storage, synchronization, attachment
+  retrieval, classification, duplicate detection, health monitoring.
+- **v0.4.1 Rate Confirmation Processing:** PDF and image processing, OCR,
+  structured extraction of broker, load number, pickup/delivery, rate,
+  commodity, weight, appointments, special instructions.
+- **v0.4.2 Load Validation:** structured schemas, required-field, date,
+  consistency, duplicate, and missing-information validation, extraction
+  confidence, exception handling.
+- **v0.4.3 Load Management:** creation, editing, status, broker/driver/
+  truck association, history, search and filtering.
+- **v0.4.4 Human Approval:** draft loads with extracted information, source
+  documents, uncertain fields highlighted, approve/reject, manual
+  correction, approval history.
+- **v0.4.5 Load Intake Agent Production Readiness:** realistic, incorrect,
+  duplicate, missing-field, and unsupported-attachment tests; field-level
+  accuracy, processing time, and cost per load measured; pilot acceptance
+  testing.
 
 Acceptance criteria:
-- Gmail and Outlook ingestion work against real test mailboxes (not mocks) for the happy path.
-- Rate confirmation extraction is measured against synthetic fixtures with a reported field-level accuracy figure; the target is set when the first fixtures exist.
-- Duplicate detection catches the same email ingested twice and the same rate confirmation document submitted twice.
-- Draft loads are created only after deterministic validation passes, and every draft requires human approval before becoming an approved load.
-- A revised rate confirmation creates a new version and a new approval; it never silently replaces the booked rate.
-- Prompt-injection tests pass: embedded instructions in a rate confirmation are ignored and flagged.
-- The Gmail restricted-scope verification and CASA assessment path is started or explicitly scheduled; Gmail is not promised to a customer before that is resolved.
+- Gmail and Outlook ingestion work against real test mailboxes (not mocks)
+  for the happy path.
+- Rate confirmation extraction is measured against synthetic fixtures with
+  a reported field-level accuracy figure; the target is set when the first
+  fixtures exist.
+- Duplicate detection catches the same email ingested twice and the same
+  rate confirmation document submitted twice.
+- Draft loads are created only after deterministic validation passes, and
+  every draft requires human approval before becoming an approved load.
+- A revised rate confirmation creates a new version and a new approval; it
+  never silently replaces the booked rate.
+- Prompt-injection tests pass: embedded instructions in a rate confirmation
+  are ignored and flagged.
+- The Gmail restricted-scope verification and CASA assessment path is
+  started or explicitly scheduled; Gmail is not promised to a customer
+  before that is resolved.
 
-## Phase 3: Document Management Agent (v0.4.0)
+## Phase 4: Document Management Agent (v0.5.0–v0.5.5) — NOT STARTED
 
-Document uploads, file processing, OCR and extraction, document classification, load matching, POD validation, missing document detection.
+- **v0.5.0 Document Infrastructure:** secure uploads, S3-compatible
+  storage, metadata, file validation, access permissions, preview, version
+  history, retention and deletion.
+- **v0.5.1 Document Classification:** rate confirmation, BOL, POD, invoice,
+  lumper receipt, other supporting documents, unknown-document handling.
+- **v0.5.2 Document Extraction:** metadata and field extraction, value
+  validation, result storage, source references, confidence tracking.
+- **v0.5.3 Document Matching:** match to loads, duplicate detection,
+  missing POD, incomplete paperwork, mismatched load numbers and amounts,
+  discrepancy flags.
+- **v0.5.4 Document Collection Automation:** missing-paperwork
+  identification, collection tasks, driver reminders, broker requests,
+  approved follow-up messages, collection status tracking.
+- **v0.5.5 Document Agent Quality:** document test dataset, PDF format and
+  image-quality variations, multi-page documents, incorrect documents,
+  extraction accuracy, tenant isolation, processing costs.
 
 Acceptance criteria:
-- Uploads are malware-scanned before processing; a failed scan quarantines the file.
-- BOL and POD documents are classified, extracted, and matched to the correct load with a reported accuracy figure.
-- A POD for the wrong load does not match; a missing signature or missing page is flagged, not guessed at.
+- Uploads are malware-scanned before processing; a failed scan quarantines
+  the file.
+- BOL and POD documents are classified, extracted, and matched to the
+  correct load with a reported accuracy figure.
+- A POD for the wrong load does not match; a missing signature or missing
+  page is flagged, not guessed at.
 - Missing documents are listed per load and surfaced on the dashboard.
-- A signed BOL serving as the POD is handled without requiring two separate files.
+- A signed BOL serving as the POD is handled without requiring two separate
+  files.
 
-## Phase 4: Invoice Automation Agent (v0.5.0)
+## Phase 5: Invoice Automation & Financial Workflows (v0.6.0–v0.6.6) — NOT STARTED
 
-Invoice preparation, rate verification, document verification, discrepancy detection, approval workflow, submission adapter.
+- **v0.6.0 Invoice Management:** data model, creation, editing, status,
+  numbering, customer/broker association, history.
+- **v0.6.1 Rate Verification:** match invoice to approved rate
+  confirmation; validate rate, accessorials, deductions; discrepancy
+  reports.
+- **v0.6.2 Supporting Document Validation:** POD/BOL/receipt availability,
+  document-to-load matching, missing-information identification, incomplete
+  submission prevention.
+- **v0.6.3 Invoice Generation:** draft and PDF generation, customer
+  templates, total and data validation, human approval.
+- **v0.6.4 Accounting Integration:** QuickBooks Online API research,
+  adapter, OAuth, customer mapping, invoice sync, history, error recovery,
+  duplicate prevention.
+- **v0.6.5 Invoice Submission:** approved submission channels, submission
+  tracking, external references, failure handling, manual workflows.
+- **v0.6.6 Invoice Automation Testing:** incorrect rates, missing POD,
+  duplicate invoices, accounting sync, failed submissions, financial
+  approval policies, preparation accuracy.
 
 Acceptance criteria:
-- Invoice drafts are built only from complete packets (signed POD, BOL, current rate confirmation, accessorial proof where claimed).
-- Every invoice total is compared deterministically against the approved rate confirmation; a mismatch creates a discrepancy exception and blocks submission.
-- The invoice draft approval gate works, showing the draft, the rate comparison, and each line item with its supporting document.
-- Submission through QuickBooks Online works against the sandbox; submission to a broker billing contact by email works with an approved draft.
-- A factoring submission is a distinct target from a broker submission and is never substituted silently.
-- The end-to-end test (email to submitted invoice on synthetic data) passes, including the duplicate, missing-document, incorrect-amount, and human-rejection variants.
+- Invoice drafts are built only from complete packets (signed POD, BOL,
+  current rate confirmation, accessorial proof where claimed).
+- Every invoice total is compared deterministically against the approved
+  rate confirmation; a mismatch creates a discrepancy exception and blocks
+  submission.
+- The invoice draft approval gate works, showing the draft, the rate
+  comparison, and each line item with its supporting document.
+- Submission through QuickBooks Online works against the sandbox;
+  submission to a broker billing contact by email works with an approved
+  draft.
+- A factoring submission is a distinct target from a broker submission and
+  is never substituted silently.
+- The end-to-end test (email to submitted invoice on synthetic data) passes,
+  including the duplicate, missing-document, incorrect-amount, and
+  human-rejection variants.
 
-## Phase 5: Tracking and Communication (v0.6.0)
+## Phase 6: Tracking, Dispatch & Communication Agents (v0.7.0–v0.7.5) — NOT STARTED
 
-Tracking integrations, load status monitoring, delay detection, broker communication drafts, driver communication workflows, exception management.
+- **v0.7.0 Tracking Integration Framework:** adapter architecture, Samsara
+  and Motive API research, secure auth, authorized tracking data retrieval,
+  sync status, unavailable-data handling.
+- **v0.7.1 Load Tracking Agent:** pickup/transit/delivery monitoring,
+  missing check-in and delay detection, exception alerts, ETA handling from
+  available data only, tracking history.
+- **v0.7.2 Dispatch Coordination Agent:** driver/truck availability,
+  equipment compatibility, schedule conflicts, assignment recommendations,
+  dispatch instruction preparation, approval-based dispatch, history.
+- **v0.7.3 Broker Communication Agent:** email classification, load context
+  retrieval, status/pickup/delivery confirmation drafts, missing-information
+  requests, communication approval, history.
+- **v0.7.4 Driver Communication Workflows:** preferences, approved
+  templates, pickup/delivery/document reminders, escalation, history.
+- **v0.7.5 Tracking and Communication Reliability:** missing GPS data,
+  delayed updates, incorrect ETAs, communication failures, duplicate
+  events, unauthorized dispatch actions, escalation-policy validation.
 
 Acceptance criteria:
-- Samsara and Motive read-only tracking works against customer tokens in staging.
+- Samsara and Motive read-only tracking works against customer tokens in
+  staging.
 - Delayed shipments and missing check-ins are flagged with evidence.
-- ETAs are produced only when the data supports them; no ETA is invented from stale or missing data.
-- Broker communication drafts are grounded in retrieved load records and require human approval before sending.
-- Unusual broker requests are escalated as exceptions and never answered with a commitment.
+- ETAs are produced only when the data supports them; no ETA is invented
+  from stale or missing data.
+- Broker communication drafts are grounded in retrieved load records and
+  require human approval before sending.
+- Unusual broker requests are escalated as exceptions and never answered
+  with a commitment.
 
-## Phase 6: Payment and Intelligence (v0.7.0)
+## Phase 7: Payment, Compliance & Business Intelligence (v0.8.0–v0.8.4) — NOT STARTED
 
-Payment status integrations, overdue invoice monitoring, payment follow-up preparation, operational reporting, natural language business queries.
+- **v0.8.0 Payment Follow-up Agent:** invoice aging, outstanding-payment
+  tracking, overdue identification, reminder preparation, follow-up
+  scheduling, dispute escalation, AR reporting.
+- **v0.8.1 Compliance Monitoring Agent:** driver document tracking, CDL
+  and medical certification reminders, vehicle document monitoring,
+  inspection records, DQF completeness checks, compliance task reminders,
+  audit preparation, human escalation. Flag only — never certify.
+- **v0.8.2 Operations Intelligence Agent:** daily reports, load and revenue
+  analytics, truck utilization, delayed loads, missing PODs, outstanding
+  invoices, exception summaries.
+- **v0.8.3 Natural Language Operations Assistant:** authorized business
+  data retrieval, natural-language questions, structured reports,
+  source-linked answers, tenant-aware permissions, query validation.
+- **v0.8.4 Agent Coordination:** shared workflow state, handoff rules,
+  cross-agent task management, duplicate-action prevention, exception
+  routing, workflow recovery, central execution history.
 
 Acceptance criteria:
 - Overdue invoices are identified from real due dates and payment records.
-- Payment follow-ups are drafted from invoice facts and require approval before sending.
-- The AR aging report (0-30, 31-45, 46-60, 60+) is computed from real data.
-- The daily operations summary reports numbers computed from the database, never generated by the model.
-- Business questions are answered only from the tenant's own data, with citations.
+- Payment follow-ups are drafted from invoice facts and require approval
+  before sending.
+- The AR aging report (0–30, 31–45, 46–60, 60+) is computed from real data.
+- The daily operations summary reports numbers computed from the database,
+  never generated by the model.
+- Business questions are answered only from the tenant's own data, with
+  citations.
+- Compliance flags carry source, timestamp, rule, and a named human owner;
+  no compliance verdict is ever produced.
 
-## Phase 7: Commercialization (v1.0.0)
+## Phase 8: Complete GaaS Commercial Platform (v0.9.0–v0.9.5) — NOT STARTED
 
-Customer onboarding, subscription management, usage metering, pricing configuration, customer support, monitoring and operational documentation, pilot deployment.
+- **v0.9.0 Customer Onboarding:** registration, organization and fleet
+  setup, user invitations, integration onboarding, agent configuration,
+  approval-policy setup, initial sync, readiness checklist.
+- **v0.9.1 Service Management:** managed-service configuration,
+  customer-specific workflow settings, human supervision queue, internal
+  assignments, escalation, service-level tracking, support history.
+- **v0.9.2 Subscription and Billing:** pricing plans, subscription
+  management, Stripe (or suitable provider) integration, recurring and
+  usage-based billing, onboarding charges, invoice generation, payment
+  failure handling, cancellation, billing history.
+- **v0.9.3 Usage and Cost Management:** agent executions, document
+  processing, model usage, external API, storage, and supervision costs;
+  customer-level gross margin; usage limits; cost alerts.
+- **v0.9.4 Customer Support:** support request system, issue tracking,
+  knowledge base, onboarding assistance, integration troubleshooting,
+  incident reporting, feedback collection.
+- **v0.9.5 Commercial Website Completion:** finalized positioning, actual
+  features and transparent pricing, demo booking, inquiry forms, privacy
+  policy, terms of service, service agreement, data processing agreement
+  where applicable, contact and support information.
 
-Acceptance criteria:
-- Onboarding takes a customer from sign-up to a connected Gmail or Outlook mailbox and a first approved draft load without engineer intervention.
-- Subscriptions (Starter, Growth, Professional, Enterprise) and usage metering work, with cost visibility for administrators and budget alerts at 50%, 80%, and 100%.
-- The AWS deployment architecture in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) is built, staging is verified, and the production pilot runs with at least one design-partner customer.
-- Monitoring, alerting, backups, and restore are tested, including a quarterly restore test.
-- The Gmail CASA assessment and QuickBooks Online production review (if required) are complete before the pilot is called production.
+Acceptance criteria: the platform can onboard real customers, configure
+managed services, charge subscriptions, meter usage, monitor costs, and
+provide customer support.
 
-## Phase 8: Expansion (v1.1.0 and later)
+## Phase 9: Security, Reliability & Production Launch (v0.9.6–v0.9.9) — NOT STARTED
 
-Additional agents, additional TMS integrations, advanced orchestration, improved autonomy, advanced analytics, enterprise features.
+- **v0.9.6 Security Audit:** authentication, authorization, tenant
+  isolation, OAuth token protection, file storage, API security, webhook
+  validation, prompt-injection defences, agent tool permissions, sensitive
+  data exposure; critical vulnerabilities resolved.
+- **v0.9.7 Reliability Engineering:** retry strategies, dead-letter queues,
+  workflow recovery, idempotent actions, timeouts, external API rate-limit
+  handling, backup verification, disaster recovery, health monitoring.
+- **v0.9.8 Quality Assurance:** unit coverage for critical business logic,
+  integration, end-to-end, agent-behavior, prompt-injection, permission,
+  load, regression, and failure-recovery testing; production acceptance.
+- **v0.9.9 Production Deployment:** production infrastructure and database,
+  secure secret management, domain, SSL, CI/CD, monitoring and alerting,
+  backup verification, rollback testing, runbooks, readiness review.
 
-Acceptance criteria are defined when Phase 8 is scoped. McLeod, DAT, and Truckstop integrations belong here and require a sponsoring design-partner customer and a commercial agreement before work starts.
+Acceptance criteria: the complete commercial product passes its security,
+reliability, operational, and customer acceptance requirements. The Gmail
+CASA assessment and QuickBooks Online production review (if required) are
+complete before the pilot is called production.
+
+## Phase 10: Commercial Launch & Revenue Generation (v1.0.0–v1.0.5) — NOT STARTED
+
+- **v1.0.0 Commercial Launch:** finalized positioning, production website,
+  actual pricing, onboarding process, registration, billing, and support
+  activated; first real customer onboarded.
+- **v1.0.1 First Paid Pilot:** qualified carriers identified, prospect
+  database, owner/operations-manager contact, demonstrations, paid pilot
+  offers, first paying customer signed, integrations configured, workflows
+  activated, baseline and actual results measured, feedback collected.
+- **v1.0.2 Customer Success:** execution and workflow success monitoring,
+  human-intervention review, processing accuracy, time saved, service
+  quality, issue resolution, onboarding improvement, testimonials with
+  permission.
+- **v1.0.3 Revenue Validation:** recurring revenue confirmed, billing
+  verified, AI/infrastructure/supervision/support/acquisition costs
+  calculated, gross margin calculated, unprofitable workflows identified,
+  pricing adjusted on evidence.
+- **v1.0.4 Customer Acquisition System:** ideal customer profile, outbound
+  sales process, email sequences, LinkedIn outreach, referral strategy,
+  case studies, demo and follow-up process, pipeline and conversion
+  tracking.
+- **v1.0.5 Retention and Expansion:** satisfaction and retention tracking,
+  expansion opportunities, workflow improvement, additional agent packages,
+  reporting improvement, onboarding-time and intervention-cost reduction.
+
+Acceptance criteria: the business has real paying customers, successful
+recurring billing, measurable service outcomes, documented unit economics,
+and a repeatable customer acquisition process.
+
+## Phase 11: Scale into a Complete Agentic Operations Company (v1.1.0–v2.0.0) — NOT STARTED
+
+- **v1.1.0 Advanced Agent Marketplace:** reusable templates, configurable
+  workflows, customer-specific settings, versioned releases, deployment
+  management, performance comparison.
+- **v1.2.0 Advanced TMS Ecosystem:** additional TMS integration research,
+  expanded adapter architecture, standardized onboarding, sync monitoring,
+  integration health reporting.
+- **v1.3.0 Advanced Dispatch Operations:** improved load recommendations,
+  driver/equipment matching, route and schedule constraints, conflict
+  detection, configurable optimization.
+- **v1.4.0 Voice and Communication Operations:** voice-agent provider
+  research, approved voice workflows, driver/broker call assistance, call
+  summaries and outcomes, consent and communication compliance.
+- **v1.5.0 Advanced Business Intelligence:** customer-specific KPIs, trend
+  analysis, revenue forecasting, cost analysis, exception trends,
+  management recommendations.
+- **v1.6.0 Scalable Managed Operations:** improved supervision tools,
+  workload routing, automated customer-health monitoring, AI cost
+  optimization, standardized onboarding, margin improvement.
+- **v1.7.0 Enterprise Readiness:** advanced organization controls,
+  enterprise permissions, advanced audit, custom integrations, enterprise
+  onboarding, security documentation, compliance readiness assessments.
+- **v2.0.0 Multi-Product Agentic Operations Platform:** complete modular
+  agent platform, mature orchestration, advanced customer configuration,
+  scalable multi-tenant infrastructure, mature usage-based billing,
+  advanced analytics, expanded capabilities, verified enterprise readiness.
+
+Acceptance criteria: a repeatable, scalable, and financially sustainable
+agentic operations company with multiple customers, standardized service
+delivery, and a growing agentic platform. McLeod, DAT, and Truckstop
+integrations belong here and require a sponsoring design-partner customer
+and a commercial agreement before work starts.
 
 ## Out of scope for v1
 

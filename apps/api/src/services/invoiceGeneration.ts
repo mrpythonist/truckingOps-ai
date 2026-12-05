@@ -258,17 +258,21 @@ export async function submitInvoiceForApproval(
     throw conflict('Run a rate verification before submitting this invoice for approval');
   if (await hasOpenRateDiscrepancies(organizationId, invoiceId)) {
     const open = await query<{ type: string }>(
-      `SELECT type FROM invoice_rate_discrepancies
-       WHERE invoice_id = $1 AND organization_id = $2 AND status = 'open' ORDER BY created_at`,
+      `SELECT d.type FROM invoice_rate_discrepancies d
+       JOIN invoice_rate_checks c ON c.id = d.rate_check_id
+       WHERE d.invoice_id = $1 AND d.organization_id = $2 AND d.status = 'open'
+         AND c.is_current = TRUE ORDER BY d.created_at`,
       [invoiceId, organizationId],
     );
     throw conflict(`Open rate discrepancies block approval: ${open.map((r) => r.type).join(', ')}`);
   }
   if (!(await isInvoiceReady(organizationId, invoiceId))) {
     const gaps = await query<{ type: string }>(
-      `SELECT type FROM invoice_readiness_gaps
-       WHERE invoice_id = $1 AND organization_id = $2 AND status = 'open' AND severity = 'error'
-       ORDER BY created_at`,
+      `SELECT g.type FROM invoice_readiness_gaps g
+       JOIN invoice_readiness r ON r.id = g.readiness_id
+       WHERE g.invoice_id = $1 AND g.organization_id = $2 AND g.status = 'open'
+         AND g.severity = 'error' AND r.is_current = TRUE
+       ORDER BY g.created_at`,
       [invoiceId, organizationId],
     );
     const names = gaps.map((r) => r.type);

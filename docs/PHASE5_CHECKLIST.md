@@ -67,8 +67,40 @@ applied on dev. See CHANGELOG [0.6.3] and
 endpoints (create/list/get only); no submission channels yet
 (v0.6.5).
 
-## v0.6.4 Accounting Integration — NOT STARTED
+## v0.6.4 Accounting Integration — COMPLETE 2026-12-05
 
-## v0.6.5 Invoice Submission — NOT STARTED
+- [x] Research QuickBooks Online API (Intuit OAuth 2.0 guide read live 2026-12-04, see docs/TECHNICAL_RESEARCH.md §1; production-app review status still unverified).
+- [x] Implement accounting adapter (`services/qboAdapter.ts`: OAuth + customer/invoice API, env-overridable URLs for stub testing).
+- [x] OAuth authorization (authorize URL, root-mounted callback with signed state, encrypted token storage, disconnect deletes tokens).
+- [x] Customer mapping (broker-first bill-to party; reuse by display name; mapping table + endpoints).
+- [x] Invoice synchronization (approved invoices only; external id recorded; sync does not change invoice status).
+- [x] Synchronization history (sync runs + per-invoice sync rows, list/get endpoints).
+- [x] Error recovery (refresh before expiry, 401 refresh-and-retry once, failed runs retriable; only auth failures mark the connection `error`).
+- [x] Duplicate submission prevention (unique sync row per invoice per connection; synced invoice returns its existing external id without a second QuickBooks call).
 
-## v0.6.6 Invoice Automation Testing — NOT STARTED
+Verified: `tests/accounting.test.ts` 11/11 against a stub QuickBooks server; migration 029 applied on dev. See CHANGELOG [0.6.4] and `docs/ACCOUNTING_INTEGRATION.md`. Not done: no live QuickBooks account (Aqib-only credentials); no pull sync; submission channels that consume the sync (v0.6.5).
+
+## v0.6.5 Invoice Submission — COMPLETE 2026-12-05
+
+- [x] Support approved submission channels (QuickBooks, broker email, factoring, manual).
+- [x] Submit invoices through supported integrations (QuickBooks sync on approval; email summary via the mailer; factoring/manual record the outside reference).
+- [x] Track submission status (pending → executing → submitted/failed; retry; cancel; mark-sent → accepted).
+- [x] Record external references (QuickBooks invoice Id; factor/manual reference; email has none — recorded as such).
+- [x] Handle submission failures (failed status + error + attempt log; invoice stays approved; retry without a new approval).
+- [x] Support manual submission workflows (manual channel with a required external reference; factoring channel with factor name + reference).
+
+Verified: `tests/submission.test.ts` 14/14; migration 030 applied on dev. See CHANGELOG [0.6.5] and `docs/INVOICE_SUBMISSION.md`. Not done: no live email sending (EMAIL_MODE=log only); no factoring API; no QuickBooks pull-back.
+
+## v0.6.6 Invoice Automation Testing — COMPLETE 2026-12-05
+
+- [x] Test incorrect rates (battery: wrong line haul blocks, correction unblocks; measurement scenarios: wrong line haul, extra charge with/without receipt, deduction with/without proof).
+- [x] Test missing POD (battery + measurement: blocked, then ready once matched; signed BOL as POD; missing BOL; missing billing email is a warning only).
+- [x] Test duplicate invoices (battery + measurement: second create 409; void → re-create under a new number).
+- [x] Test accounting synchronization (battery + measurement: exactly one QuickBooks invoice; re-sync is a duplicate).
+- [x] Test failed submissions (battery + measurement: provider 500 at approval → failed, invoice stays approved; retry succeeds).
+- [x] Test financial approval policies (battery + measurement: policy requiring Office/AR Clerk refuses the Owner 403, admits the clerk 200; disabled policy ignored). **Gap found and fixed:** policies were stored but never enforced at decision time until this version.
+- [x] Measure invoice preparation accuracy (16 scenarios, 54 checks, **100.0%** — see `docs/INVOICE_AUTOMATION_MEASUREMENTS.md` and `docs/invoice-automation-measurements.json`).
+
+Verified: `tests/invoiceAutomation.test.ts` 6/6; measurement script 54/54 (100.0%); no migration in this version. Two real bugs found and fixed by the battery (stale readiness gaps and stale rate discrepancies blocking invoices forever — see CHANGELOG [0.6.6]). See `docs/INVOICE_AUTOMATION_TESTING.md`.
+
+**Phase 5 is COMPLETE and VERIFIED locally 2026-12-05 (v0.6.0–v0.6.6), NOT pushed — push gate.** Exit criteria met locally: the platform prepares accurate invoice drafts from verified load and document information and submits them only through authorized, tested channels (QuickBooks, email, factoring, manual), each behind human approval with MFA step-up. Remaining: live QuickBooks account, live email sending, factoring API, QuickBooks pull-back, pilot measurement on real paperwork — all Aqib-only or future work.

@@ -40,6 +40,19 @@ const configSchema = z.object({
   // documents stay quarantined), 'clamav' (clamscan binary), 'stub'
   // (test-only: EICAR test string only, never use in production).
   MALWARE_SCANNER: z.enum(['none', 'clamav', 'stub']).default('none'),
+  // QuickBooks Online (v0.6.4). All optional: with no client id the
+  // authorize endpoint refuses honestly (503) and no live QuickBooks
+  // account is connected. Base/token URLs are overridable so tests can
+  // point the adapter at a local stub server. The API base defaults to
+  // the Intuit sandbox; production needs QBO_API_BASE_URL set to the
+  // production endpoint and a production app review (unverified — see
+  // docs/TECHNICAL_RESEARCH.md).
+  QBO_CLIENT_ID: z.string().optional(),
+  QBO_CLIENT_SECRET: z.string().optional(),
+  QBO_REDIRECT_URI: z.string().default('http://localhost:3001/v1/accounting/quickbooks/callback'),
+  QBO_AUTH_URL: z.string().default('https://appcenter.intuit.com/connect/oauth2'),
+  QBO_TOKEN_URL: z.string().default('https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer'),
+  QBO_API_BASE_URL: z.string().default('https://sandbox-quickbooks.api.intuit.com'),
 });
 
 export type Config = z.infer<typeof configSchema>;

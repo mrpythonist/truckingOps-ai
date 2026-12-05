@@ -7,7 +7,7 @@ describe('migrations and seed data', () => {
     await closeTestResources();
   });
 
-  it('all twenty-eight migrations are applied', async () => {
+  it('all thirty migrations are applied', async () => {
     const rows = await query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version`,
     );
@@ -40,6 +40,8 @@ describe('migrations and seed data', () => {
       '026',
       '027',
       '028',
+      '029',
+      '030',
     ]);
   });
 
@@ -81,6 +83,12 @@ describe('migrations and seed data', () => {
       'invoice_readiness',
       'invoice_readiness_gaps',
       'invoice_templates',
+      'accounting_connections',
+      'accounting_customer_mappings',
+      'accounting_sync_runs',
+      'accounting_invoice_syncs',
+      'invoice_submissions',
+      'invoice_submission_attempts',
       'payments',
       'integrations',
       'integration_credentials',
@@ -127,9 +135,9 @@ describe('migrations and seed data', () => {
       'Safety',
     ]);
     const perms = await query<{ key: string }>(`SELECT key FROM permissions`);
-    // 40 at the Phase 4 close; migration 025 adds invoices:edit only —
-    // invoices:view/create/approve/submit were already seeded in 001.
-    expect(perms.length).toBe(41);
+    // 41 at the Phase 5 v0.6.3 close; migration 029 adds accounting:view
+    // and accounting:manage.
+    expect(perms.length).toBe(43);
     const agents = await query<{ key: string }>(`SELECT key FROM agents`);
     expect(agents.length).toBe(8);
     const workflows = await query<{ key: string }>(`SELECT key FROM workflows`);

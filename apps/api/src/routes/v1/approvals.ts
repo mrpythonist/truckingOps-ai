@@ -9,6 +9,11 @@ import { tenantContext } from '../../middleware/tenant';
 import { validateBody } from '../../middleware/validate';
 import { audit } from '../../services/auditService';
 import { createNotification } from '../../services/notificationService';
+import {
+  executeSubmission,
+  markSubmissionRejected,
+  type ExecutionOutcome,
+} from '../../services/invoiceSubmission';
 import { checkDateOrder, checkRateArithmetic } from './loads';
 
 /**
@@ -388,6 +393,25 @@ approvalsRouter.post(
       throw conflict(`Approval has already been decided (${approval.status}).`);
     }
     const orgId = req.user!.organization_id;
+    // Financial approval policies (v0.6.6): an enabled policy for this
+    // subject type can require a role. The policy CRUD existed since
+    // v0.3.4 but the decide path ignored it — stored policies had no
+    // effect. A missing or disabled policy means anyone with
+    // approvals:decide (and MFA) may decide, as before.
+    const policy = await queryOne<{
+      required_role_id: string | null;
+      required_role_name: string | null;
+    }>(
+      `SELECT p.required_role_id, r.name AS required_role_name
+       FROM approval_policies p LEFT JOIN roles r ON r.id = p.required_role_id
+       WHERE p.organization_id = $1 AND p.subject_type = $2 AND p.enabled = TRUE`,
+      [orgId, approval.subject_type],
+    );
+    if (policy?.required_role_id && req.user!.role_id !== policy.required_role_id) {
+      throw forbidden(
+        `This approval requires the ${policy.required_role_name ?? 'required'} role.`,
+      );
+    }
     // For load subjects, an 'edited' decision must carry whitelisted,
     // valid edits; anything else is rejected before the decision lands.
     let loadEdits: LoadEdits | null = null;
@@ -447,16 +471,16 @@ approvalsRouter.post(
           }
           // No status change: the load's own load_draft approval decides
           // whether it becomes approved.
-        } else if (
-          approval.subject_type === 'invoice_draft' ||
-          approval.subject_type === 'invoice_submission'
-        ) {
+        } else if (approval.subject_type === 'invoice_draft') {
           await client.query(
             `UPDATE invoices SET status = 'approved', approved_by = $1, approved_at = now(), updated_at = now()
              WHERE id = $2 AND organization_id = $3 AND status IN ('draft', 'pending_approval')`,
             [req.user!.id, approval.subject_id, orgId],
           );
         }
+        // invoice_submission: the invoice is already approved; the
+        // submission itself executes after this transaction commits
+        // (see below) — approval is not delivery.
       } else {
         // Rejecting creates an exception for the workflow to handle.
         const loadId =
@@ -512,6 +536,34 @@ approvalsRouter.post(
       applied_edits: loadEdits,
       rate_revision_applied: result.rate_revision_applied,
     });
+    // An approved invoice_submission executes after the decision
+    // commits: the approval is not the delivery. Execution talks to
+    // QuickBooks or the mailer, so it cannot run inside the decision
+    // transaction; a failure is recorded on the submission (failed,
+    // retriable) and reported here, not hidden.
+    let submissionExecution: (ExecutionOutcome & { submission_id: string }) | null = null;
+    if (approval.subject_type === 'invoice_submission') {
+      const submissionId = (approval.payload as Record<string, unknown> | null)?.submission_id as
+        string | undefined;
+      if (submissionId) {
+        if (body.decision === 'approved') {
+          try {
+            const outcome = await executeSubmission(orgId, req.user!.id, submissionId);
+            submissionExecution = { submission_id: submissionId, ...outcome };
+          } catch (err) {
+            submissionExecution = {
+              submission_id: submissionId,
+              status: 'failed',
+              external_reference: null,
+              transport: null,
+              error: err instanceof Error ? err.message : 'Unknown submission error',
+            };
+          }
+        } else if (body.decision === 'rejected') {
+          await markSubmissionRejected(orgId, submissionId);
+        }
+      }
+    }
     if (result.exception_id) {
       // A rejection creates an exception; the Owners are notified in-app
       // (v0.3.5: exception notifications).
@@ -523,7 +575,12 @@ approvalsRouter.post(
         `/exceptions/${result.exception_id}`,
       );
     }
-    res.status(200).json({ data: result });
+    res.status(200).json({
+      data:
+        submissionExecution || approval.subject_type === 'invoice_submission'
+          ? { ...result, submission_execution: submissionExecution }
+          : result,
+    });
   },
 );
 

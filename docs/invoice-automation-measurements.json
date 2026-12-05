@@ -1,0 +1,446 @@
+{
+  "generated_at": "2026-12-05T04:39:59.159Z",
+  "scenarios": 16,
+  "checks": 54,
+  "passed": 54,
+  "accuracy_percent": 100,
+  "failed": [],
+  "results": [
+    {
+      "name": "correct-full-packet",
+      "checks": [
+        {
+          "name": "draft total",
+          "expected": "270000",
+          "actual": "270000",
+          "pass": true
+        },
+        {
+          "name": "rate verdict",
+          "expected": "match",
+          "actual": "match",
+          "pass": true
+        },
+        {
+          "name": "readiness verdict",
+          "expected": "ready",
+          "actual": "ready",
+          "pass": true
+        },
+        {
+          "name": "submit gate",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    },
+    {
+      "name": "wrong-line-haul-then-corrected",
+      "checks": [
+        {
+          "name": "first rate verdict",
+          "expected": "mismatch",
+          "actual": "mismatch",
+          "pass": true
+        },
+        {
+          "name": "first discrepancy",
+          "expected": "line_haul_mismatch,total_mismatch",
+          "actual": "line_haul_mismatch,total_mismatch",
+          "pass": true
+        },
+        {
+          "name": "submit blocked",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        },
+        {
+          "name": "second rate verdict",
+          "expected": "match",
+          "actual": "match",
+          "pass": true
+        },
+        {
+          "name": "submit allowed",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        }
+      ],
+      "passed": 5,
+      "total": 5
+    },
+    {
+      "name": "extra-detention-no-receipt",
+      "checks": [
+        {
+          "name": "rate verdict",
+          "expected": "mismatch",
+          "actual": "mismatch",
+          "pass": true
+        },
+        {
+          "name": "discrepancy types",
+          "expected": "accessorial_mismatch,extra_charge_unverified,total_mismatch",
+          "actual": "accessorial_mismatch,extra_charge_unverified,total_mismatch",
+          "pass": true
+        },
+        {
+          "name": "submit blocked",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "extra-detention-with-receipt",
+      "checks": [
+        {
+          "name": "rate verdict",
+          "expected": "mismatch",
+          "actual": "mismatch",
+          "pass": true
+        },
+        {
+          "name": "discrepancy types",
+          "expected": "accessorial_mismatch,total_mismatch",
+          "actual": "accessorial_mismatch,total_mismatch",
+          "pass": true
+        },
+        {
+          "name": "submit allowed after resolve",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "deduction-no-proof",
+      "checks": [
+        {
+          "name": "rate verdict",
+          "expected": "mismatch",
+          "actual": "mismatch",
+          "pass": true
+        },
+        {
+          "name": "discrepancy types",
+          "expected": "deduction_unverified,total_mismatch",
+          "actual": "deduction_unverified,total_mismatch",
+          "pass": true
+        },
+        {
+          "name": "submit blocked",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "deduction-with-proof",
+      "checks": [
+        {
+          "name": "rate verdict",
+          "expected": "match",
+          "actual": "match",
+          "pass": true
+        },
+        {
+          "name": "discrepancies",
+          "expected": "",
+          "actual": "",
+          "pass": true
+        },
+        {
+          "name": "submit allowed",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "missing-pod-then-added",
+      "checks": [
+        {
+          "name": "first readiness",
+          "expected": "blocked",
+          "actual": "blocked",
+          "pass": true
+        },
+        {
+          "name": "first gap",
+          "expected": "missing_pod",
+          "actual": "missing_pod",
+          "pass": true
+        },
+        {
+          "name": "submit blocked",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        },
+        {
+          "name": "second readiness",
+          "expected": "ready",
+          "actual": "ready",
+          "pass": true
+        },
+        {
+          "name": "submit allowed",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        }
+      ],
+      "passed": 5,
+      "total": 5
+    },
+    {
+      "name": "missing-bol",
+      "checks": [
+        {
+          "name": "readiness",
+          "expected": "blocked",
+          "actual": "blocked",
+          "pass": true
+        },
+        {
+          "name": "gap",
+          "expected": "missing_bol",
+          "actual": "missing_bol",
+          "pass": true
+        },
+        {
+          "name": "submit blocked",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "signed-bol-as-pod",
+      "checks": [
+        {
+          "name": "readiness",
+          "expected": "ready",
+          "actual": "ready",
+          "pass": true
+        },
+        {
+          "name": "submit allowed",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        }
+      ],
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "name": "missing-billing-email",
+      "checks": [
+        {
+          "name": "readiness",
+          "expected": "ready",
+          "actual": "ready",
+          "pass": true
+        },
+        {
+          "name": "submit allowed",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        }
+      ],
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "name": "duplicate-invoice",
+      "checks": [
+        {
+          "name": "first create",
+          "expected": "201",
+          "actual": "201",
+          "pass": true
+        },
+        {
+          "name": "second create",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        },
+        {
+          "name": "void",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        },
+        {
+          "name": "re-create after void",
+          "expected": "201",
+          "actual": "201",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    },
+    {
+      "name": "qbo-sync-duplicate-safe",
+      "checks": [
+        {
+          "name": "submission executed",
+          "expected": "submitted",
+          "actual": "submitted",
+          "pass": true
+        },
+        {
+          "name": "qbo invoices created",
+          "expected": "1",
+          "actual": "1",
+          "pass": true
+        },
+        {
+          "name": "re-sync is duplicate",
+          "expected": "true",
+          "actual": "true",
+          "pass": true
+        },
+        {
+          "name": "qbo invoices still",
+          "expected": "1",
+          "actual": "1",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    },
+    {
+      "name": "qbo-failure-retry",
+      "checks": [
+        {
+          "name": "execution failed",
+          "expected": "failed",
+          "actual": "failed",
+          "pass": true
+        },
+        {
+          "name": "submission failed",
+          "expected": "failed",
+          "actual": "failed",
+          "pass": true
+        },
+        {
+          "name": "retry submitted",
+          "expected": "submitted",
+          "actual": "submitted",
+          "pass": true
+        },
+        {
+          "name": "invoice submitted",
+          "expected": "submitted",
+          "actual": "submitted",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    },
+    {
+      "name": "manual-submission",
+      "checks": [
+        {
+          "name": "execution",
+          "expected": "submitted",
+          "actual": "submitted",
+          "pass": true
+        },
+        {
+          "name": "invoice submitted",
+          "expected": "submitted",
+          "actual": "submitted",
+          "pass": true
+        },
+        {
+          "name": "submitted via",
+          "expected": "manual",
+          "actual": "manual",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "financial-approval-policy",
+      "checks": [
+        {
+          "name": "owner refused",
+          "expected": "403",
+          "actual": "403",
+          "pass": true
+        },
+        {
+          "name": "clerk approved",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        },
+        {
+          "name": "clerk execution",
+          "expected": "submitted",
+          "actual": "submitted",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "readiness-recheck-supersedes",
+      "checks": [
+        {
+          "name": "first readiness",
+          "expected": "blocked",
+          "actual": "blocked",
+          "pass": true
+        },
+        {
+          "name": "second readiness",
+          "expected": "ready",
+          "actual": "ready",
+          "pass": true
+        },
+        {
+          "name": "submit allowed",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    }
+  ]
+}

@@ -17,6 +17,7 @@ import { discrepanciesRouter } from './routes/v1/discrepancies';
 import { documentsRouter } from './routes/v1/documents';
 import { fleetRouter } from './routes/v1/fleet';
 import { healthRouter } from './routes/v1/health';
+import { accountingRouter, qboCallbackHandler } from './routes/v1/accounting';
 import { integrationsRouter, oauthCallbackHandler } from './routes/v1/integrations';
 import { invoicesRouter } from './routes/v1/invoices';
 import { loadIntakeRouter } from './routes/v1/loadIntake';
@@ -46,6 +47,7 @@ export function createApp(): Express {
   // mounted ahead of the /v1 router: root-mounted v1 routers apply
   // requireAuth to every /v1/* path, so it could not live inside /v1.
   app.get('/v1/integrations/:provider/callback', oauthCallbackHandler);
+  app.get('/v1/accounting/quickbooks/callback', qboCallbackHandler);
 
   const v1 = express.Router();
   v1.use(apiRateLimit);
@@ -61,6 +63,7 @@ export function createApp(): Express {
   v1.use('/agents', agentsRouter);
   v1.use('/agent-executions', agentExecutionsRouter);
   v1.use('/integrations', integrationsRouter);
+  v1.use('/accounting', accountingRouter);
   v1.use('/load-intake', loadIntakeRouter);
   v1.use('/loads', loadsRouter);
   v1.use('/invoices', invoicesRouter);

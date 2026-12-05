@@ -150,12 +150,28 @@ See [SECURITY.md](SECURITY.md) and [docs/DOCUMENT_INFRASTRUCTURE.md](docs/DOCUME
 | `/invoices/:id/pdf` | GET | Printable PDF (paginated, DRAFT-marked while draft/pending_approval; void invoices refused) |
 | `/invoices/templates` | GET, POST | List/create invoice templates (one per customer + one org default) |
 | `/invoices/templates/:id` | GET | One template |
-| `/invoices/:id/submit-for-approval` | POST | draft -> pending_approval; gated on a rate check with no open discrepancies and a ready packet; creates the approval-center row and returns `approval_id` |
+| `/invoices/:id/submit-for-approval` | POST | draft -> pending_approval; gated on a rate check with no open discrepancies and a ready packet — only the current check/run counts, so a corrected draft and a clean re-check open the gate (v0.6.6) |
 | `/invoices/:id/approve` | POST | 409 — drafts are approved only through the approval center (`POST /approvals/:id/decide`, MFA step-up) |
 | `/invoices/:id/return-to-draft` | POST | pending_approval -> draft |
 | `/invoices/:id/void` | POST | Void an invoice (draft/pending_approval/approved; audited; load returns to delivered) |
 | `/invoices/:id/dispute` | POST | sent/due/overdue -> disputed (note required) |
 | `/invoices/:id/resolve-dispute` | POST | disputed -> sent |
+| `/invoices/:id/rate-check` | POST | Verify the invoice against its current rate confirmation (v0.6.1) |
+| `/invoices/:id/rate-check` | GET | Latest rate verification and its discrepancies |
+| `/invoices/:id/rate-checks` | GET | Rate verification history |
+| `/invoices/:id/rate-discrepancies/:discrepancyId/resolve` | POST | Resolve a rate discrepancy with a note |
+| `/invoices/:id/rate-discrepancies/:discrepancyId/dismiss` | POST | Dismiss a rate discrepancy with a note |
+| `/invoices/:id/readiness` | POST | Check the invoice packet is complete (v0.6.2) |
+| `/invoices/:id/readiness` | GET | Latest readiness run and its gaps |
+| `/invoices/:id/readiness-checks` | GET | Readiness history |
+| `/invoices/:id/readiness-gaps/:gapId/resolve` | POST | Resolve a readiness gap with a note |
+| `/invoices/:id/readiness-gaps/:gapId/dismiss` | POST | Dismiss a readiness gap with a note |
+| `/invoices/:id/submissions` | POST | Request a submission (v0.6.5): approved invoices only; creates the submission and its approval-center row (`invoice_submission`) |
+| `/invoices/:id/submissions` | GET | Submission history for the invoice |
+| `/invoices/:id/submissions/:submissionId` | GET | One submission with its attempts |
+| `/invoices/:id/submissions/:submissionId/retry` | POST | Re-attempt a failed submission (approval already happened) |
+| `/invoices/:id/submissions/:submissionId/cancel` | POST | Cancel a pending submission (closes its approval) |
+| `/invoices/:id/mark-sent` | POST | Confirm the broker/factor received a submitted invoice (submitted -> sent) |
 | `/invoices/:id/payments` | POST | Record a payment against an invoice (submitted/sent/due/overdue only) |
 | `/invoices/:id/history` | GET | Append-only status history |
 
@@ -170,7 +186,7 @@ Invoice statuses: `draft`, `pending_approval`, `approved`, `submitted`, `sent`, 
 | `/approvals/:id/decide` | POST | Approve, edit, or reject. Body: `{ "decision": "approved" \| "edited" \| "rejected", "edits": {...}, "note": "..." }` |
 | `/approvals/history` | GET | Decision history with actor, timestamp, payload version, and edits |
 
-Rules: an approval is for a specific payload version. Approving an edited draft approves the edited version, and the edits are stored. Rejecting an approval creates an exception for the workflow to handle. Approval decisions are immutable once recorded. Invoice approvals (`invoice_draft`, `invoice_submission`) do not support `edited` decisions — an edit stored on the approval would never reach the invoice, so the approver approves, rejects, or returns the draft for changes. Deciding any approval requires MFA step-up (`totp_enabled`).
+Rules: an approval is for a specific payload version. Approving an edited draft approves the edited version, and the edits are stored. Rejecting an approval creates an exception for the workflow to handle. Approval decisions are immutable once recorded. Invoice approvals (`invoice_draft`, `invoice_submission`) do not support `edited` decisions — an edit stored on the approval would never reach the invoice, so the approver approves, rejects, or returns the draft for changes. Deciding any approval requires MFA step-up (`totp_enabled`). An enabled financial approval policy (`approval_policies`, v0.3.4) is enforced at decision time: its `required_role_id` must match the decider's role (403 otherwise); a missing or disabled policy means anyone with `approvals:decide` may decide (v0.6.6). Approving an `invoice_submission` executes the submission after the decision commits (QuickBooks sync, email, or recorded manual/factoring step); the outcome is returned as `submission_execution` on the decide response, and a failed execution is recorded on the submission for retry — approval is not delivery. Invoice preparation accuracy is measured end to end by `npm run measure:invoice-automation` (16 scenarios, 54 checks, 100.0% at v0.6.6 — see `docs/INVOICE_AUTOMATION_MEASUREMENTS.md`).
 
 ## 8. Exceptions (implemented v0.3.3; creation is by agents/system in Phase 3+)
 
@@ -196,6 +212,8 @@ Rules: an approval is for a specific payload version. Approving an edited draft 
 | `/webhooks/:provider` | POST | Provider webhook receiver (signature-validated; see [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md)) |
 
 Providers in v1: `gmail`, `outlook`, `quickbooks`, `samsara`, `motive`, `webhook`. McLeod, DAT, and Truckstop are not v1 providers.
+
+QuickBooks Online is implemented (v0.6.4) under `/v1/accounting/quickbooks`, not `/v1/integrations`: connection status, authorize, OAuth callback, disconnect, customer mappings, per-invoice sync + retry + status, and sync runs. No live QuickBooks account is connected; the adapter is stub-tested. See [ACCOUNTING_INTEGRATION.md](docs/ACCOUNTING_INTEGRATION.md).
 
 ## 10. Agents and workflows (agents implemented v0.3.2; workflows implemented v0.3.3)
 

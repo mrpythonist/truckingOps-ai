@@ -2,6 +2,88 @@
 
 All notable changes to TruckingOps AI are documented here. The format is based on Keep a Changelog. Versioning follows semantic versioning: PATCH for bug fixes and small improvements, MINOR for backward-compatible features, MAJOR for breaking architectural or API changes.
 
+## [0.6.6] - 2026-12-05
+
+### Added
+
+- Invoice automation test battery (`tests/invoiceAutomation.test.ts`, 6 tests): incorrect rates (wrong line haul blocks approval, correction unblocks), missing POD (blocks, then unblocks once matched), duplicate invoices (second create 409, void → re-create under a new number), accounting sync end to end (exactly one QuickBooks invoice, re-sync is a duplicate), failed submissions (provider 500 at approval → failed, invoice stays approved, retry succeeds), financial approval policies (role policy enforced at decision time, ignored when disabled).
+- Financial approval policy enforcement (`routes/v1/approvals.ts`): an enabled policy's `required_role_id` is now enforced when deciding an approval (403 otherwise). The policy CRUD existed since v0.3.4 but the decide path never read it — stored policies had no effect until this version.
+- Invoice preparation measurement (`apps/api/scripts/measure-invoice-automation.ts`, `npm run measure:invoice-automation`): 16 synthetic scenarios through the real API (test database, stub QuickBooks server), scoring draft totals, rate verdicts, readiness verdicts, the submit gate, and channel/policy outcomes — **54/54 checks correct (100.0%)**. Results in `docs/invoice-automation-measurements.json`, summary in `docs/INVOICE_AUTOMATION_MEASUREMENTS.md`.
+- Web: invoice detail page gains a Submissions section (request a submission per channel, retry failed, cancel pending, mark-sent) and the integrations page gains a QuickBooks section (connection status, connect/disconnect, recent sync runs).
+- Shared test helpers: `makeApprovedInvoice`, `decideSubmissionApproval`, `connectQbo` in `tests/helpers.ts`; `loginWithMfaOnce` (TOTP window-flip retry); shared stub QuickBooks server in `tests/qboStub.ts`.
+- Docs: `docs/INVOICE_AUTOMATION_TESTING.md`, `docs/INVOICE_AUTOMATION_MEASUREMENTS.md`; `docs/PHASE5_CHECKLIST.md` v0.6.6.
+
+### Fixed
+
+- **Stale readiness gaps blocked invoices forever** (`services/invoiceReadiness.ts`): `isInvoiceReady` counted open error gaps across all readiness runs, so a fixed packet could never become ready after a first blocked run. Now only gaps from the current run count; the submit gate's gap message is scoped the same way.
+- **Stale rate discrepancies blocked invoices forever** (`services/invoiceRateVerification.ts`): `hasOpenRateDiscrepancies` counted open discrepancies across all rate checks, so a corrected draft with a `match` re-check still could not be submitted. Now only discrepancies from the current check count, and the submit gate's message query is scoped the same way.
+- In both cases the old findings stay in history, open, as the record of what that run found — a re-run supersedes them for gate purposes but never rewrites them.
+
+### Verified in this release
+
+- New tests: `tests/invoiceAutomation.test.ts` (6) — all pass; the incorrect-rates and missing-POD scenarios failed before the stale-gate fixes and pass after them. Measurement script: 54/54 checks (100.0%). No migration in this version. Full API suite, shared tests, agent tests, typecheck, lint, Prettier, and `next build` re-run at the Phase 5 close (see PROJECT_STATUS.md).
+
+### Known limitations
+
+- The measurement fixtures are synthetic and well-formed; accuracy on real broker paperwork is unknown until a pilot measures it.
+- Self-approval is still allowed: the policy table carries no requester-must-differ-from-decider rule. That is a product decision, not an engineering shortcut.
+
+### Security review
+
+- Policy enforcement happens before the decision transaction, after the MFA check: a decider without the required role gets 403 and no decision is recorded.
+- The stale-gate fixes only narrow which rows the gates count; they do not let a draft pass with an open finding on its current check or readiness run.
+
+## [0.6.5] - 2026-12-05
+
+### Added
+
+- Invoice submission (`services/invoiceSubmission.ts`, migration 030): approved invoices leave the platform only through authorized channels — QuickBooks (v0.6.4 sync), broker email, factoring, or a manual record of an outside submission. Request (`POST /v1/invoices/:id/submissions`) creates the submission (`pending`) and its approval-center row (`invoice_submission`) in one transaction; one live submission per (invoice, channel). Tables `invoice_submissions` + `invoice_submission_attempts` (append-only attempt log).
+- Approval-center execution: approving an `invoice_submission` executes it after the decision commits (MFA step-up; `edited` refused with 400). The outcome is returned as `submission_execution` on the decide response; a rejection marks the submission `rejected` and opens an `approval_rejected` exception. A failed execution leaves the invoice approved and is retriable (`POST .../retry`) without a new approval.
+- Channel behaviour: QuickBooks creates the QuickBooks invoice and moves the invoice approved → submitted with the QuickBooks id; email sends the invoice summary to the billing email (rate confirmation → broker → customer); factoring/manual record the outside reference and move the invoice to submitted. `POST /v1/invoices/:id/mark-sent` confirms actual receipt (submitted → sent) and accepts live submissions.
+- Docs: `docs/INVOICE_SUBMISSION.md`; `docs/PHASE5_CHECKLIST.md` v0.6.5; `API_DOCUMENTATION.md` §6/§7/§9; `docs/PERMISSION_MATRIX.md` (accounting keys, plus the missing `invoices:edit` row).
+
+### Verified in this release
+
+- New tests: `apps/api/tests/submission.test.ts` (14) — all pass: draft/no-connection refusals, duplicate live submissions, Dispatcher 403, QuickBooks execution on approval (invoice submitted, external id recorded), failed QuickBooks execution → invoice stays approved → retry succeeds, edited-refused, rejection → submission rejected + exception, no-MFA 403, email with no billing email refused, email logged (never sent) with `logged-not-sent` in the attempt detail, mark-sent → sent + submission accepted, factoring/manual validation and execution, cancel closes the approval. `tests/migrations.test.ts` updated (30 migrations, two new tables). Migration 030 applied on dev.
+
+### Known limitations
+
+- No live email sending (`EMAIL_MODE=log` only); the email channel is logged, never sent, and the mailer has no PDF attachment support yet — the email carries the invoice summary.
+- No factoring API: factoring is a recorded manual channel, never a silent substitution for broker submission.
+- No pull-back of QuickBooks payment status.
+
+### Security review
+
+- Every submission needs `invoices:submit` to request and MFA step-up to approve; the decide handler refuses `edited` for invoice subjects, and a submission cannot execute without its approval (execution claims only `pending` submissions).
+- The approval decision and the submission execution are separate steps: execution runs after the decision commits, so a failed provider call cannot roll back or fake a decision; the failure is recorded on the submission.
+- Email execution generates the PDF (proving the invoice is printable) but never logs its bytes; the log line carries only recipient and subject.
+
+## [0.6.4] - 2026-12-05
+
+### Added
+
+- Accounting integration (`services/qboAdapter.ts`, `services/accountingService.ts`, migration 029): QuickBooks Online adapter (Intuit OAuth 2.0 authorization-code flow, scope `com.intuit.quickbooks.accounting`; Accounting API customer query/create and invoice create/get, minor version 75). Routes under `/v1/accounting/quickbooks` (connection status, authorize, OAuth callback, disconnect, customer mappings, per-invoice sync + retry + status, sync runs). New permissions `accounting:view` / `accounting:manage` (Owner + Office/AR Clerk).
+- Customer mapping: the bill-to party is the broker (the broker pays the carrier), the customer is the fallback. The mapping reuses the QuickBooks customer when one already exists under the same display name; otherwise it creates it. Tables `accounting_connections`, `accounting_customer_mappings`, `accounting_sync_runs`, `accounting_invoice_syncs`.
+- Duplicate-safe sync: one sync row per (organization, invoice, connection), unique index; a synced invoice returns its existing QuickBooks id without a second API call; the same idempotency key is reused across retries. The invoice's `external_invoice_id` is set on first sync and never overwritten. The sync does not change invoice status — the submission flow (v0.6.5) owns status transitions.
+- Error recovery: access tokens refresh before expiry; a 401 refreshes once and retries once; a failed sync records its error and can be retried (attempt count increments). Only an auth failure marks the connection `error`; a per-invoice failure leaves it connected.
+- Docs: `docs/ACCOUNTING_INTEGRATION.md`; `docs/PHASE5_CHECKLIST.md` v0.6.4.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/accounting.test.ts` (11) — all pass against a local stub QuickBooks server: authorize 503 when unconfigured, Intuit authorization URL, OAuth exchange with tokens stored encrypted (never plaintext), disconnect deletes tokens, customer mapping reuse, sync + external id, duplicate guard (no second invoice POST), draft/no-connection refusals, provider 500 → failed run → retry succeeds, expired token → refresh → sync. `tests/migrations.test.ts` updated (29 migrations, 43 permissions, four new tables). Migration 029 applied on dev.
+
+### Known limitations
+
+- No live QuickBooks account is connected (no Intuit developer credentials — Aqib-only); the adapter is stub-tested, labelled as such. QBO production-app review status remains unverified.
+- Invoice lines reference the standard QuickBooks "Services" item (ItemRef `1`); a company without it needs its own item id per connection — not built in this version.
+- No pull sync: invoice/payment status is not read back from QuickBooks.
+
+### Security review
+
+- OAuth tokens are stored AES-256-GCM encrypted (same pattern as `integration_credentials`); the connection status endpoint never returns token fields, and tests assert the stored values contain no plaintext token.
+- The OAuth callback trusts only the signed state token (10 min, JWT_SECRET), same pattern as the email callback; it is root-mounted ahead of the authenticated `/v1` router.
+- All accounting routes are tenant-scoped and permission-gated (`accounting:view` / `accounting:manage`); Dispatchers have neither.
+
 ## [0.6.3] - 2026-12-05
 
 ### Added

@@ -73,6 +73,20 @@ interface Gap {
   status: string;
 }
 
+interface Submission {
+  id: string;
+  channel: string;
+  status: string;
+  recipient: string | null;
+  external_reference: string | null;
+  factor: string | null;
+  transport: string | null;
+  error: string | null;
+  attempt_count: number;
+  submitted_at: string | null;
+  created_at: string;
+}
+
 interface InvoiceDetail {
   id: string;
   invoice_number: string;
@@ -106,6 +120,11 @@ export default function InvoiceDetailPage() {
   const [rateDiscrepancies, setRateDiscrepancies] = useState<Discrepancy[]>([]);
   const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [gaps, setGaps] = useState<Gap[]>([]);
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [channel, setChannel] = useState('quickbooks');
+  const [recipient, setRecipient] = useState('');
+  const [factor, setFactor] = useState('');
+  const [externalReference, setExternalReference] = useState('');
 
   const load = useCallback(async () => {
     const token = sessionStorage.getItem('truckingops_access_token');
@@ -156,6 +175,62 @@ export default function InvoiceDetailPage() {
   useEffect(() => {
     void loadChecks();
   }, [loadChecks]);
+
+  const loadSubmissions = useCallback(async () => {
+    const token = sessionStorage.getItem('truckingops_access_token');
+    if (!token) return;
+    const res = await apiFetch(`/v1/invoices/${id}/submissions`, token);
+    if (res.ok) {
+      setSubmissions(((await res.json()).data as Submission[]) ?? []);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void loadSubmissions();
+  }, [loadSubmissions]);
+
+  async function requestSubmission() {
+    const token = sessionStorage.getItem('truckingops_access_token');
+    if (!token) return;
+    setActionError('');
+    const body: Record<string, string> = { channel };
+    if (channel === 'email' && recipient) body.recipient = recipient;
+    if (channel === 'factoring') {
+      if (factor) body.factor = factor;
+      if (externalReference) body.external_reference = externalReference;
+    }
+    if (channel === 'manual' && externalReference) body.external_reference = externalReference;
+    const res = await apiFetch(`/v1/invoices/${id}/submissions`, token, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      setActionError(data?.error?.message ?? 'That submission request failed.');
+      return;
+    }
+    setActionError(
+      'Submission requested. It executes only after a human approves it in the approval center.',
+    );
+    await loadSubmissions();
+  }
+
+  async function submissionAction(submissionId: string, action: 'retry' | 'cancel') {
+    const token = sessionStorage.getItem('truckingops_access_token');
+    if (!token) return;
+    setActionError('');
+    const res = await apiFetch(`/v1/invoices/${id}/submissions/${submissionId}/${action}`, token, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      setActionError(data?.error?.message ?? 'That action failed.');
+      return;
+    }
+    await loadSubmissions();
+    await load();
+  }
 
   async function runCheck(path: string) {
     const token = sessionStorage.getItem('truckingops_access_token');
@@ -230,6 +305,96 @@ export default function InvoiceDetailPage() {
               <button type="button" onClick={() => void act('void')}>
                 Void invoice
               </button>
+            </>
+          )}
+          {invoice.status === 'submitted' && (
+            <button type="button" onClick={() => void act('mark-sent')}>
+              Mark as sent (receipt confirmed)
+            </button>
+          )}
+          <h2>Submissions</h2>
+          {submissions.length === 0 ? (
+            <p>No submissions yet.</p>
+          ) : (
+            <ul>
+              {submissions.map((s) => (
+                <li key={s.id}>
+                  {s.channel} — {s.status}
+                  {s.external_reference ? ` · ref ${s.external_reference}` : ''}
+                  {s.transport ? ` · via ${s.transport}` : ''}
+                  {s.attempt_count > 0 ? ` · ${s.attempt_count} attempt(s)` : ''}
+                  {s.error ? ` · error: ${s.error}` : ''}
+                  {s.status === 'failed' && (
+                    <>
+                      {' '}
+                      <button type="button" onClick={() => void submissionAction(s.id, 'retry')}>
+                        Retry
+                      </button>
+                    </>
+                  )}
+                  {s.status === 'pending' && (
+                    <>
+                      {' '}
+                      <button type="button" onClick={() => void submissionAction(s.id, 'cancel')}>
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {invoice.status === 'approved' && (
+            <>
+              <label>
+                Channel{' '}
+                <select value={channel} onChange={(e) => setChannel(e.target.value)}>
+                  <option value="quickbooks">QuickBooks</option>
+                  <option value="email">Email</option>
+                  <option value="factoring">Factoring</option>
+                  <option value="manual">Manual</option>
+                </select>
+              </label>{' '}
+              {channel === 'email' && (
+                <label>
+                  Recipient (blank uses the billing email){' '}
+                  <input
+                    type="email"
+                    value={recipient}
+                    onChange={(e) => setRecipient(e.target.value)}
+                  />
+                </label>
+              )}
+              {channel === 'factoring' && (
+                <>
+                  <label>
+                    Factor <input value={factor} onChange={(e) => setFactor(e.target.value)} />
+                  </label>{' '}
+                  <label>
+                    Factor reference{' '}
+                    <input
+                      value={externalReference}
+                      onChange={(e) => setExternalReference(e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
+              {channel === 'manual' && (
+                <label>
+                  External reference{' '}
+                  <input
+                    value={externalReference}
+                    onChange={(e) => setExternalReference(e.target.value)}
+                  />
+                </label>
+              )}
+              <button type="button" onClick={() => void requestSubmission()}>
+                Request submission
+              </button>
+              <p>
+                A submission executes only after a human approves it in the approval center. Email
+                is logged, never sent, until a mail provider is wired.
+              </p>
             </>
           )}
           <h2>Rate verification</h2>

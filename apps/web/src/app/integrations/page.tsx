@@ -50,6 +50,24 @@ interface MessageRow {
   status: string;
 }
 
+interface QboConnection {
+  status: string;
+  realm_id: string | null;
+  company_name: string | null;
+  token_expires_at: string | null;
+  last_error: string | null;
+}
+
+interface SyncRunRow {
+  id: string;
+  status: string;
+  invoices_attempted: number;
+  invoices_synced: number;
+  invoices_failed: number;
+  error: string | null;
+  started_at: string;
+}
+
 const PROVIDERS = ['gmail', 'outlook'] as const;
 
 export default function IntegrationsPage() {
@@ -60,6 +78,8 @@ export default function IntegrationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [qbo, setQbo] = useState<QboConnection | null>(null);
+  const [qboRuns, setQboRuns] = useState<SyncRunRow[]>([]);
 
   const load = useCallback(async () => {
     const token = sessionStorage.getItem('truckingops_access_token');
@@ -84,6 +104,12 @@ export default function IntegrationsPage() {
       setHealth(healthMap);
       const msgRes = await apiFetch(`/v1/integrations/${provider}/messages`, token);
       if (msgRes.ok) setMessages((await msgRes.json()).data as MessageRow[]);
+      const qboRes = await apiFetch('/v1/accounting/quickbooks', token);
+      if (qboRes.ok) setQbo((await qboRes.json()).data as QboConnection);
+      if (qboRes.ok) {
+        const runsRes = await apiFetch('/v1/accounting/quickbooks/sync-runs', token);
+        if (runsRes.ok) setQboRuns((await runsRes.json()).data as SyncRunRow[]);
+      }
     } catch {
       setError('Could not load integrations. The API may be down.');
     } finally {
@@ -127,6 +153,38 @@ export default function IntegrationsPage() {
       await load();
     } else {
       setNotice('Sync failed. See the health panel for the error.');
+    }
+  }
+
+  async function connectQbo(): Promise<void> {
+    const token = sessionStorage.getItem('truckingops_access_token');
+    if (!token) return;
+    setNotice('');
+    const res = await apiFetch('/v1/accounting/quickbooks/authorize', token, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      setNotice(body?.error?.message ?? 'QuickBooks is not configured yet.');
+      return;
+    }
+    const data = (await res.json()).data as { authorization_url: string };
+    window.location.href = data.authorization_url;
+  }
+
+  async function disconnectQbo(): Promise<void> {
+    const token = sessionStorage.getItem('truckingops_access_token');
+    if (!token) return;
+    const res = await apiFetch('/v1/accounting/quickbooks/disconnect', token, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    if (res.ok) {
+      setNotice('QuickBooks disconnected. Stored tokens were deleted.');
+      await load();
+    } else {
+      setNotice('Disconnect failed.');
     }
   }
 
@@ -184,6 +242,46 @@ export default function IntegrationsPage() {
           </section>
         );
       })}
+      <section style={{ border: '1px solid #ddd', padding: '1rem', marginBottom: '1rem' }}>
+        <h2>QuickBooks Online</h2>
+        <p>
+          Approved invoices sync into the connected QuickBooks company when a submission is
+          approved. No live account is connected until you authorize one; the sandbox is the default
+          until a production app is set up.
+        </p>
+        <p>
+          Status: <strong>{qbo?.status ?? 'not connected'}</strong>
+          {qbo?.realm_id ? ` — company ${qbo.realm_id}` : ''}
+          {qbo?.token_expires_at
+            ? ` — token expires ${new Date(qbo.token_expires_at).toLocaleString()}`
+            : ''}
+        </p>
+        {qbo?.last_error && <p style={{ color: '#b91c1c' }}>Last error: {qbo.last_error}</p>}
+        <p>
+          <button type="button" onClick={() => void connectQbo()}>
+            {qbo ? 'Reconnect' : 'Connect'}
+          </button>{' '}
+          {qbo && (
+            <button type="button" onClick={() => void disconnectQbo()}>
+              Disconnect
+            </button>
+          )}
+        </p>
+        {qboRuns.length > 0 && (
+          <>
+            <h3>Recent sync runs</h3>
+            <ul>
+              {qboRuns.slice(0, 5).map((r) => (
+                <li key={r.id}>
+                  {r.status} — {r.invoices_synced}/{r.invoices_attempted} synced
+                  {r.invoices_failed > 0 ? `, ${r.invoices_failed} failed` : ''}
+                  {r.error ? ` — ${r.error}` : ''} ({new Date(r.started_at).toLocaleString()})
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
       <h2>Synced messages — {provider}</h2>
       {messages.length === 0 ? (
         <p>

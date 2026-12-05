@@ -600,7 +600,15 @@ export async function transitionInvoice(
   userId: string | null,
   invoiceId: string,
   to: InvoiceStatus,
-  options: { note?: string; actorType?: 'user' | 'system' | 'agent'; client?: PoolClient } = {},
+  options: {
+    note?: string;
+    actorType?: 'user' | 'system' | 'agent';
+    client?: PoolClient;
+    /** Record how the invoice was submitted (v0.6.5). */
+    submittedVia?: 'quickbooks' | 'email' | 'factoring' | 'manual';
+    /** Factor name for factoring submissions (v0.6.5). */
+    factorId?: string;
+  } = {},
 ): Promise<InvoiceRow> {
   const run = async (client: PoolClient): Promise<InvoiceRow> => {
     const found = await client.query<InvoiceRow>(
@@ -621,6 +629,14 @@ export async function transitionInvoice(
     }
     if (to === 'submitted') {
       sets.push(`submitted_at = now()`);
+      if (options.submittedVia) {
+        sets.push(`submitted_via = $${params.length + 1}`);
+        params.push(options.submittedVia);
+      }
+      if (options.factorId !== undefined) {
+        sets.push(`factor_id = $${params.length + 1}`);
+        params.push(options.factorId);
+      }
     }
     const updated = await client.query<InvoiceRow>(
       `UPDATE invoices SET ${sets.join(', ')}

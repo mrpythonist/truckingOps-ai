@@ -190,7 +190,7 @@ Acceptance criteria:
 - A signed BOL serving as the POD is handled without requiring two separate
   files.
 
-## Phase 5: Invoice Automation & Financial Workflows (v0.6.0–v0.6.6) — IN PROGRESS (v0.6.0–v0.6.3 complete and verified 2026-12-05; v0.6.4–v0.6.6 not started)
+## Phase 5: Invoice Automation & Financial Workflows (v0.6.0–v0.6.6) — COMPLETE and VERIFIED locally 2026-12-05; v0.6.0–v0.6.3 PUSHED 2026-12-05 (head `f6a70d97`); v0.6.4–v0.6.6 NOT pushed — push gate
 
 - **v0.6.0 Invoice Management:** data model, creation, editing, status,
   numbering, customer/broker association, history.

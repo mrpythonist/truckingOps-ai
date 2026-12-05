@@ -171,6 +171,23 @@ export async function loginWithMfa(
   return login.body.tokens.access_token as string;
 }
 
+/**
+ * MFA login, retried once: the TOTP code is windowed (30 s), so a
+ * window flip between the enable code and the login code fails the
+ * login with 401. Retrying once lands in the new window.
+ */
+export async function loginWithMfaOnce(
+  token: string,
+  email: string,
+  password: string,
+): Promise<string> {
+  try {
+    return await loginWithMfa(token, email, password);
+  } catch {
+    return loginWithMfa(token, email, password);
+  }
+}
+
 /** Decide the pending invoice_draft approval for an invoice via the approval center. */
 export async function decideInvoiceApproval(
   mfaToken: string,
@@ -189,6 +206,66 @@ export async function decideInvoiceApproval(
     .post(`/v1/approvals/${approval.id}/decide`)
     .set('Authorization', `Bearer ${mfaToken}`)
     .send(edits ? { decision, edits } : { decision });
+}
+
+/** Decide the pending invoice_submission approval for an invoice via the center. */
+export async function decideSubmissionApproval(
+  mfaToken: string,
+  invoiceId: string,
+  decision: 'approved' | 'rejected' | 'edited',
+) {
+  const list = await request(app)
+    .get('/v1/approvals?subject_type=invoice_submission&status=pending')
+    .set('Authorization', `Bearer ${mfaToken}`);
+  const approval = (list.body.data as Array<{ id: string; subject_id: string }>).find(
+    (a) => a.subject_id === invoiceId,
+  );
+  if (!approval) throw new Error(`no pending invoice_submission approval for ${invoiceId}`);
+  return request(app)
+    .post(`/v1/approvals/${approval.id}/decide`)
+    .set('Authorization', `Bearer ${mfaToken}`)
+    .send({ decision });
+}
+
+/**
+ * An approved invoice (draft -> rate-checked -> ready -> approved via
+ * the center). Returns the invoice id and an MFA-enabled owner token
+ * for deciding later approvals.
+ */
+export async function makeApprovedInvoice(
+  org: TestOrg,
+  loadId?: string,
+): Promise<{ invoiceId: string; mfaToken: string }> {
+  const id = loadId ?? (await seedDeliveredLoad(org.organization_id)).loadId;
+  const invoiceId = await makeReadyInvoice(org, id);
+  const submitted = await request(app)
+    .post(`/v1/invoices/${invoiceId}/submit-for-approval`)
+    .set('Authorization', `Bearer ${org.access_token}`)
+    .send({});
+  if (submitted.status !== 200)
+    throw new Error(
+      `submit-for-approval failed: ${submitted.status} ${JSON.stringify(submitted.body)}`,
+    );
+  const mfaToken = await loginWithMfaOnce(org.access_token, org.email, org.password);
+  const decided = await decideInvoiceApproval(mfaToken, invoiceId, 'approved');
+  if (decided.status !== 200)
+    throw new Error(`draft approval failed: ${decided.status} ${JSON.stringify(decided.body)}`);
+  return { invoiceId, mfaToken };
+}
+
+/** Connect an org to the stub QuickBooks via authorize + callback (QBO test env must be set). */
+export async function connectQbo(org: TestOrg): Promise<void> {
+  const auth = await request(app)
+    .post('/v1/accounting/quickbooks/authorize')
+    .set('Authorization', `Bearer ${org.access_token}`)
+    .send({});
+  if (auth.status !== 200)
+    throw new Error(`qbo authorize failed: ${auth.status} ${JSON.stringify(auth.body)}`);
+  const callback = await request(app).get(
+    `/v1/accounting/quickbooks/callback?code=stub-auth-code&state=${encodeURIComponent(auth.body.data.state as string)}&realmId=934145000001`,
+  );
+  if (callback.status !== 200)
+    throw new Error(`qbo callback failed: ${callback.status} ${JSON.stringify(callback.body)}`);
 }
 
 export async function closeTestResources(): Promise<void> {

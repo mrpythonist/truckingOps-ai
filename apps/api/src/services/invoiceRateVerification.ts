@@ -453,9 +453,16 @@ export async function hasOpenRateDiscrepancies(
   organizationId: string,
   invoiceId: string,
 ): Promise<boolean> {
+  // Only the current check blocks the gates: a re-run supersedes the
+  // previous check's findings (they stay in history, open, as the
+  // record of what that check found). Counting every run's open rows
+  // would block an invoice forever after one mismatch, even after the
+  // draft was corrected and re-verified as a match.
   const rows = await query<{ count: string }>(
-    `SELECT COUNT(*)::text AS count FROM invoice_rate_discrepancies
-     WHERE invoice_id = $1 AND organization_id = $2 AND status = 'open'`,
+    `SELECT COUNT(*)::text AS count FROM invoice_rate_discrepancies d
+     JOIN invoice_rate_checks c ON c.id = d.rate_check_id
+     WHERE d.invoice_id = $1 AND d.organization_id = $2 AND d.status = 'open'
+       AND c.is_current = TRUE`,
     [invoiceId, organizationId],
   );
   return Number(rows[0].count) > 0;

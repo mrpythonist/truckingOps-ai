@@ -416,7 +416,10 @@ export async function decideReadinessGap(
 
 /**
  * An invoice is ready to move toward approval/submission when its latest
- * readiness run is current, says ready, and no error gap is still open.
+ * readiness run is current, says ready, and no error gap from THAT run
+ * is still open. Gaps from superseded runs stay in history but do not
+ * block: a re-run that finds the packet complete supersedes them, just
+ * as a re-run rate check supersedes its old discrepancies.
  */
 export async function isInvoiceReady(organizationId: string, invoiceId: string): Promise<boolean> {
   const latest = await getLatestReadiness(organizationId, invoiceId);
@@ -424,8 +427,8 @@ export async function isInvoiceReady(organizationId: string, invoiceId: string):
   const openErrors = await query<{ count: string }>(
     `SELECT COUNT(*)::text AS count FROM invoice_readiness_gaps
      WHERE invoice_id = $1 AND organization_id = $2 AND status = 'open'
-       AND severity = 'error'`,
-    [invoiceId, organizationId],
+       AND severity = 'error' AND readiness_id = $3`,
+    [invoiceId, organizationId, latest.id],
   );
   return Number(openErrors[0].count) === 0;
 }

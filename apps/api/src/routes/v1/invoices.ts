@@ -46,6 +46,18 @@ import {
   serializeTemplate,
   submitInvoiceForApproval,
 } from '../../services/invoiceGeneration';
+import {
+  cancelSubmission,
+  getSubmission,
+  getSubmissionAttempts,
+  listSubmissions,
+  markInvoiceSent,
+  requestSubmission,
+  retrySubmission,
+  serializeSubmission,
+  serializeSubmissionAttempt,
+  SUBMISSION_CHANNELS,
+} from '../../services/invoiceSubmission';
 
 /**
  * Invoice routes (v0.6.0).
@@ -334,6 +346,125 @@ invoicesRouter.post('/:id/approve', requirePermission('invoices:approve'), () =>
     'Invoice drafts are approved only through the approval center (POST /v1/approvals/:id/decide), with MFA step-up — not through this endpoint.',
   );
 });
+
+const submissionRequestSchema = z
+  .object({
+    channel: z.enum(SUBMISSION_CHANNELS),
+    recipient: z.string().email().max(200).optional(),
+    external_reference: z.string().min(1).max(200).optional(),
+    factor: z.string().min(1).max(200).optional(),
+    note: z.string().max(2000).optional(),
+  })
+  .strict();
+
+/**
+ * POST /v1/invoices/:id/submissions — request a submission (v0.6.5).
+ * The invoice must be approved. This creates the submission (pending)
+ * and its approval-center row (invoice_submission); the submission
+ * executes only after a human approves it there with MFA step-up.
+ */
+invoicesRouter.post(
+  '/:id/submissions',
+  requirePermission('invoices:submit'),
+  validateBody(submissionRequestSchema),
+  async (req: Request, res: Response) => {
+    await loadInvoiceOr404(req);
+    const body = req.body as z.infer<typeof submissionRequestSchema>;
+    const result = await requestSubmission(
+      req.user!.organization_id,
+      req.user!.id,
+      req.user!.email,
+      req.params.id,
+      body,
+    );
+    res.status(201).json({ data: result });
+  },
+);
+
+/** GET /v1/invoices/:id/submissions — submission history for the invoice. */
+invoicesRouter.get(
+  '/:id/submissions',
+  requirePermission('invoices:view'),
+  async (req: Request, res: Response) => {
+    await loadInvoiceOr404(req);
+    const rows = await listSubmissions(req.user!.organization_id, req.params.id);
+    res.status(200).json({ data: rows.map(serializeSubmission) });
+  },
+);
+
+/** GET /v1/invoices/:id/submissions/:submissionId — one submission with its attempts. */
+invoicesRouter.get(
+  '/:id/submissions/:submissionId',
+  requirePermission('invoices:view'),
+  async (req: Request, res: Response) => {
+    await loadInvoiceOr404(req);
+    const submission = await getSubmission(req.user!.organization_id, req.params.submissionId);
+    if (!submission || submission.invoice_id !== req.params.id)
+      throw notFound('Submission not found');
+    const attempts = await getSubmissionAttempts(req.user!.organization_id, submission.id);
+    res.status(200).json({
+      data: {
+        ...serializeSubmission(submission),
+        attempts: attempts.map(serializeSubmissionAttempt),
+      },
+    });
+  },
+);
+
+/**
+ * POST /v1/invoices/:id/submissions/:submissionId/retry — re-attempt a
+ * failed submission. The approval already happened; the retry executes
+ * the same submission again (attempt count increments).
+ */
+invoicesRouter.post(
+  '/:id/submissions/:submissionId/retry',
+  requirePermission('invoices:submit'),
+  async (req: Request, res: Response) => {
+    await loadInvoiceOr404(req);
+    const submission = await getSubmission(req.user!.organization_id, req.params.submissionId);
+    if (!submission || submission.invoice_id !== req.params.id)
+      throw notFound('Submission not found');
+    const outcome = await retrySubmission(req.user!.organization_id, req.user!.id, submission.id);
+    const fresh = await getSubmission(req.user!.organization_id, submission.id);
+    res.status(200).json({ data: { ...serializeSubmission(fresh!), execution: outcome } });
+  },
+);
+
+/** POST /v1/invoices/:id/submissions/:submissionId/cancel — cancel a pending submission. */
+invoicesRouter.post(
+  '/:id/submissions/:submissionId/cancel',
+  requirePermission('invoices:submit'),
+  async (req: Request, res: Response) => {
+    await loadInvoiceOr404(req);
+    const submission = await getSubmission(req.user!.organization_id, req.params.submissionId);
+    if (!submission || submission.invoice_id !== req.params.id)
+      throw notFound('Submission not found');
+    const cancelled = await cancelSubmission(
+      req.user!.organization_id,
+      req.user!.id,
+      submission.id,
+    );
+    res.status(200).json({ data: serializeSubmission(cancelled) });
+  },
+);
+
+/**
+ * POST /v1/invoices/:id/mark-sent — the office confirms the broker or
+ * factor actually received a submitted invoice (submitted -> sent).
+ * This is a human confirmation, not an automatic claim: nothing here
+ * proves receipt on its own.
+ */
+invoicesRouter.post(
+  '/:id/mark-sent',
+  requirePermission('invoices:submit'),
+  validateBody(noteSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof noteSchema>;
+    await markInvoiceSent(req.user!.organization_id, req.user!.id, req.params.id, body.note);
+    const detail = await getInvoiceDetail(req.user!.organization_id, req.params.id);
+    res.status(200).json({ data: detail });
+  },
+);
 
 /** GET /v1/invoices/:id/pdf — printable PDF for the invoice. */
 invoicesRouter.get(

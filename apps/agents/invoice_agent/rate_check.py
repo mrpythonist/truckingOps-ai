@@ -64,7 +64,7 @@ def compare_invoice_to_rate(items, rate_con, verified_document_ids):
         {
             "description": i["description"],
             "amount_cents": i["amount_cents"],
-            "verified": _verified(i),
+            "verified": _has_proof(i),
         }
         for i in deductions
     ]

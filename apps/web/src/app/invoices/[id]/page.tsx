@@ -37,6 +37,42 @@ interface HistoryRow {
   created_at: string;
 }
 
+interface RateCheck {
+  status: string;
+  rate_confirmation_version: number;
+  comparison: {
+    line_haul: { expected_cents: number; actual_cents: number };
+    fuel_surcharge: { expected_cents: number; actual_cents: number };
+    accessorial: { expected_cents: number; actual_cents: number };
+    total: { expected_cents: number; actual_cents: number };
+  };
+}
+
+interface Discrepancy {
+  id: string;
+  type: string;
+  severity: string;
+  status: string;
+  expected_cents: number | null;
+  actual_cents: number | null;
+}
+
+interface Readiness {
+  status: string;
+  checks: {
+    pod: { satisfied: boolean };
+    bol: { satisfied: boolean };
+    rate: { verified: boolean; status: string | null };
+  };
+}
+
+interface Gap {
+  id: string;
+  type: string;
+  severity: string;
+  status: string;
+}
+
 interface InvoiceDetail {
   id: string;
   invoice_number: string;
@@ -66,6 +102,10 @@ export default function InvoiceDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
+  const [rateCheck, setRateCheck] = useState<RateCheck | null>(null);
+  const [rateDiscrepancies, setRateDiscrepancies] = useState<Discrepancy[]>([]);
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
+  const [gaps, setGaps] = useState<Gap[]>([]);
 
   const load = useCallback(async () => {
     const token = sessionStorage.getItem('truckingops_access_token');
@@ -92,6 +132,46 @@ export default function InvoiceDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loadChecks = useCallback(async () => {
+    const token = sessionStorage.getItem('truckingops_access_token');
+    if (!token) return;
+    const rate = await apiFetch(`/v1/invoices/${id}/rate-check`, token);
+    if (rate.ok) {
+      const data = (await rate.json()).data as {
+        check: RateCheck;
+        discrepancies: Discrepancy[];
+      };
+      setRateCheck(data.check);
+      setRateDiscrepancies(data.discrepancies);
+    }
+    const ready = await apiFetch(`/v1/invoices/${id}/readiness`, token);
+    if (ready.ok) {
+      const data = (await ready.json()).data as { readiness: Readiness; gaps: Gap[] };
+      setReadiness(data.readiness);
+      setGaps(data.gaps);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void loadChecks();
+  }, [loadChecks]);
+
+  async function runCheck(path: string) {
+    const token = sessionStorage.getItem('truckingops_access_token');
+    if (!token) return;
+    setActionError('');
+    const res = await apiFetch(`/v1/invoices/${id}/${path}`, token, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      setActionError(data?.error?.message ?? 'That check failed.');
+      return;
+    }
+    await loadChecks();
+  }
 
   async function act(path: string, body: Record<string, unknown> = {}) {
     const token = sessionStorage.getItem('truckingops_access_token');
@@ -152,6 +232,63 @@ export default function InvoiceDetailPage() {
               </button>
             </>
           )}
+          <h2>Rate verification</h2>
+          {rateCheck ? (
+            <>
+              <p>
+                {rateCheck.status} against rate confirmation v{rateCheck.rate_confirmation_version}{' '}
+                · Line haul {money(rateCheck.comparison.line_haul.actual_cents)} /{' '}
+                {money(rateCheck.comparison.line_haul.expected_cents)} · Total{' '}
+                {money(rateCheck.comparison.total.actual_cents)} /{' '}
+                {money(rateCheck.comparison.total.expected_cents)}
+              </p>
+              {rateDiscrepancies.filter((d) => d.status === 'open').length > 0 && (
+                <ul>
+                  {rateDiscrepancies
+                    .filter((d) => d.status === 'open')
+                    .map((d) => (
+                      <li key={d.id}>
+                        {d.type} ({d.severity}): expected{' '}
+                        {d.expected_cents === null ? '—' : money(d.expected_cents)}, actual{' '}
+                        {d.actual_cents === null ? '—' : money(d.actual_cents)}
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </>
+          ) : (
+            <p>Not verified yet.</p>
+          )}
+          <button type="button" onClick={() => void runCheck('rate-check')}>
+            Verify rate
+          </button>
+          <h2>Supporting documents</h2>
+          {readiness ? (
+            <>
+              <p>
+                Packet {readiness.status} · POD{' '}
+                {readiness.checks.pod.satisfied ? 'present' : 'missing'} · BOL{' '}
+                {readiness.checks.bol.satisfied ? 'present' : 'missing'} · Rate{' '}
+                {readiness.checks.rate.verified ? 'verified' : 'unverified'}
+              </p>
+              {gaps.filter((g) => g.status === 'open').length > 0 && (
+                <ul>
+                  {gaps
+                    .filter((g) => g.status === 'open')
+                    .map((g) => (
+                      <li key={g.id}>
+                        {g.type} ({g.severity})
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </>
+          ) : (
+            <p>Not checked yet.</p>
+          )}
+          <button type="button" onClick={() => void runCheck('readiness')}>
+            Check readiness
+          </button>
           <h2>Line items</h2>
           <table>
             <thead>

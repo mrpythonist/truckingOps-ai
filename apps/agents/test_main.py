@@ -17,17 +17,18 @@ def test_health_reports_agents():
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["agents"] == ["load_intake", "document_agent"]
+    assert body["agents"] == ["load_intake", "document_agent", "invoice_automation"]
 
 
 def test_agents_catalog_lists_agents():
     response = client.get("/agents")
     assert response.status_code == 200
     data = response.json()["data"]
-    assert len(data) == 2
+    assert len(data) == 3
     by_key = {a["key"]: a for a in data}
     assert by_key["load_intake"]["version"] == "0.4.1"
     assert by_key["document_agent"]["version"] == "0.5.2"
+    assert by_key["invoice_automation"]["version"] == "0.6.3"
 
 
 def test_budget_guard_stops_overspend():

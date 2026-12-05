@@ -21,11 +21,14 @@ from document_agent.graph import (
 )
 from document_agent.graph import GRAPH_VERSION as DOCUMENT_GRAPH_VERSION
 from document_agent.graph import run_document_agent
+from invoice_agent.graph import AGENT_KEY as INVOICE_AGENT_KEY
+from invoice_agent.graph import GRAPH_VERSION as INVOICE_GRAPH_VERSION
+from invoice_agent.graph import run_invoice_agent
 from load_intake.graph import AGENT_KEY, GRAPH_VERSION, run_load_intake
 
 logger = structlog.get_logger("truckingops-agents")
 
-app = FastAPI(title="TruckingOps AI Agent Service", version="0.5.2")
+app = FastAPI(title="TruckingOps AI Agent Service", version="0.6.3")
 
 AGENT_CATALOG = [
     {
@@ -49,6 +52,18 @@ AGENT_CATALOG = [
         "graph_nodes": ["classify", "extract", "validate", "review"],
         "llm": "unconfigured (rules-based extraction)",
     },
+    {
+        "key": INVOICE_AGENT_KEY,
+        "name": "Invoice Automation",
+        "version": INVOICE_GRAPH_VERSION,
+        "description": (
+            "Builds invoice drafts from rate confirmations, verifies them "
+            "against the approved rate, checks the supporting packet, and "
+            "queues them for human approval. Never approves or submits."
+        ),
+        "graph_nodes": ["build_draft", "verify_rate", "check_readiness", "review"],
+        "llm": "unconfigured (deterministic rules)",
+    },
 ]
 
 
@@ -58,7 +73,7 @@ async def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "service": "agents",
-        "version": "0.5.2",
+        "version": "0.6.3",
         "agents": [a["key"] for a in AGENT_CATALOG],
         "llm_configured": bool(os.environ.get("LLM_API_KEY")),
     }
@@ -144,6 +159,51 @@ async def run_document_endpoint(body: DocumentRunRequest) -> dict[str, Any]:
         "extraction": result.get("extraction"),
         "validation_issues": result.get("validation_issues", []),
         "validation_outcome": result.get("validation_outcome"),
+        "status": result.get("status"),
+        "error": result.get("error"),
+    }
+
+
+class InvoiceRunRequest(BaseModel):
+    """One invoice-agent run. Structured data only: the caller (API) has
+    already assembled the load, rate confirmation, line items and the
+    documents matched to the load; the agent service never fetches
+    records itself in this version."""
+
+    load_number: str = Field(min_length=1, max_length=100)
+    rate_con: dict[str, Any]
+    line_items: list[dict[str, Any]] | None = Field(default=None)
+    matched_documents: list[dict[str, Any]] | None = Field(default=None)
+    billing_target: str | None = Field(default=None, max_length=500)
+    thread_id: str | None = Field(default=None, max_length=200)
+
+
+@app.post("/agents/invoice/run")
+async def run_invoice_endpoint(body: InvoiceRunRequest) -> dict[str, Any]:
+    """Run the invoice agent graph once and return the final state."""
+    thread_id = body.thread_id or f"invoice-{uuid.uuid4()}"
+    result = run_invoice_agent(
+        load_number=body.load_number,
+        rate_con=body.rate_con,
+        line_items=body.line_items,
+        matched_documents=body.matched_documents,
+        billing_target=body.billing_target,
+        thread_id=thread_id,
+    )
+    logger.info(
+        "invoice run finished",
+        thread_id=thread_id,
+        status=result.get("status"),
+    )
+    return {
+        "agent": INVOICE_AGENT_KEY,
+        "version": INVOICE_GRAPH_VERSION,
+        "thread_id": thread_id,
+        "draft": result.get("draft"),
+        "rate_comparison": result.get("rate_comparison"),
+        "rate_discrepancies": result.get("rate_discrepancies", []),
+        "readiness": result.get("readiness"),
+        "readiness_gaps": result.get("readiness_gaps", []),
         "status": result.get("status"),
         "error": result.get("error"),
     }

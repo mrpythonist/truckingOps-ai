@@ -472,15 +472,25 @@ export async function getInvoiceHistory(
   );
 }
 
+/**
+ * Full invoice detail. Callers without `invoices:edit` (notably
+ * Dispatchers, whose role description forbids seeing payment detail)
+ * get no payment rows and no paid/balance figures — null, not zero,
+ * because zero would be a wrong number rather than a hidden one.
+ */
 export async function getInvoiceDetail(
   organizationId: string,
   invoiceId: string,
+  options: { includePayments?: boolean } = {},
 ): Promise<Record<string, unknown> | null> {
+  const includePayments = options.includePayments ?? true;
   const invoice = await getInvoice(organizationId, invoiceId);
   if (!invoice) return null;
   const [items, payments, history] = await Promise.all([
     getInvoiceItems(organizationId, invoiceId),
-    getInvoicePayments(organizationId, invoiceId),
+    includePayments
+      ? getInvoicePayments(organizationId, invoiceId)
+      : Promise.resolve([] as PaymentRow[]),
     getInvoiceHistory(organizationId, invoiceId),
   ]);
   const amountPaid = payments
@@ -491,8 +501,8 @@ export async function getInvoiceDetail(
     line_items: items.map(serializeLineItem),
     payments: payments.map(serializePayment),
     history: history.map(serializeHistory),
-    amount_paid_cents: amountPaid,
-    balance_cents: invoice.total_cents - amountPaid,
+    amount_paid_cents: includePayments ? amountPaid : null,
+    balance_cents: includePayments ? invoice.total_cents - amountPaid : null,
   };
 }
 
@@ -590,9 +600,9 @@ export async function transitionInvoice(
   userId: string | null,
   invoiceId: string,
   to: InvoiceStatus,
-  options: { note?: string; actorType?: 'user' | 'system' | 'agent' } = {},
+  options: { note?: string; actorType?: 'user' | 'system' | 'agent'; client?: PoolClient } = {},
 ): Promise<InvoiceRow> {
-  return withTransaction(async (client) => {
+  const run = async (client: PoolClient): Promise<InvoiceRow> => {
     const found = await client.query<InvoiceRow>(
       `SELECT ${INVOICE_COLUMNS} FROM invoices
        WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL FOR UPDATE`,
@@ -650,7 +660,9 @@ export async function transitionInvoice(
       client,
     );
     return updated.rows[0];
-  });
+  };
+  if (options.client) return run(options.client);
+  return withTransaction(run);
 }
 
 export interface RecordPaymentInput {

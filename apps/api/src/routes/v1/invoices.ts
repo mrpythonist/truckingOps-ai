@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { query } from '../../db';
-import { notFound, validationError } from '../../errors';
+import { conflict, notFound, validationError } from '../../errors';
 import { requireAuth, requirePermission } from '../../middleware/auth';
 import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
@@ -29,6 +29,23 @@ import {
   serializeRateDiscrepancy,
   verifyInvoiceRate,
 } from '../../services/invoiceRateVerification';
+import {
+  checkInvoiceReadiness,
+  decideReadinessGap,
+  getLatestReadiness,
+  getReadinessGaps,
+  listReadiness,
+  serializeInvoiceReadiness,
+  serializeReadinessGap,
+} from '../../services/invoiceReadiness';
+import {
+  createTemplate,
+  generateInvoicePdf,
+  getTemplate,
+  listTemplates,
+  serializeTemplate,
+  submitInvoiceForApproval,
+} from '../../services/invoiceGeneration';
 
 /**
  * Invoice routes (v0.6.0).
@@ -192,6 +209,51 @@ invoicesRouter.get('/', requirePermission('invoices:view'), async (req: Request,
   });
 });
 
+const templateSchema = z
+  .object({
+    customer_id: z.string().uuid().nullable().optional(),
+    name: z.string().min(1).max(200),
+    is_default: z.boolean().optional(),
+    header_text: z.string().max(2000).nullable().optional(),
+    footer_text: z.string().max(2000).nullable().optional(),
+    payment_instructions: z.string().max(2000).nullable().optional(),
+    notes: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
+
+/** POST /v1/invoices/templates — create a customer or default template. */
+invoicesRouter.post(
+  '/templates',
+  requirePermission('invoices:edit'),
+  validateBody(templateSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof templateSchema>;
+    const template = await createTemplate(req.user!.organization_id, req.user!.id, body);
+    res.status(201).json({ data: serializeTemplate(template) });
+  },
+);
+
+/** GET /v1/invoices/templates — list templates. */
+invoicesRouter.get(
+  '/templates',
+  requirePermission('invoices:view'),
+  async (req: Request, res: Response) => {
+    const templates = await listTemplates(req.user!.organization_id);
+    res.status(200).json({ data: templates.map(serializeTemplate) });
+  },
+);
+
+/** GET /v1/invoices/templates/:id — one template. */
+invoicesRouter.get(
+  '/templates/:id',
+  requirePermission('invoices:view'),
+  async (req: Request, res: Response) => {
+    const template = await getTemplate(req.user!.organization_id, req.params.id);
+    if (!template) throw notFound('Invoice template not found');
+    res.status(200).json({ data: serializeTemplate(template) });
+  },
+);
+
 /** POST /v1/invoices/sweep-overdue — move sent/due invoices past due. */
 invoicesRouter.post(
   '/sweep-overdue',
@@ -207,7 +269,9 @@ invoicesRouter.get(
   '/:id',
   requirePermission('invoices:view'),
   async (req: Request, res: Response) => {
-    const detail = await getInvoiceDetail(req.user!.organization_id, req.params.id);
+    const detail = await getInvoiceDetail(req.user!.organization_id, req.params.id, {
+      includePayments: req.user!.permissions.includes('invoices:edit'),
+    });
     if (!detail) throw notFound('Invoice not found');
     res.status(200).json({ data: detail });
   },
@@ -236,41 +300,52 @@ invoicesRouter.patch(
   },
 );
 
-/** POST /v1/invoices/:id/submit-for-approval — draft -> pending_approval. */
+/**
+ * POST /v1/invoices/:id/submit-for-approval — draft -> pending_approval.
+ * Gated (v0.6.3): the rate must be verified with no open discrepancies
+ * and the packet must be ready. Creates the approval-center row
+ * (subject_type `invoice_draft`) so a human decides it with MFA step-up.
+ */
 invoicesRouter.post(
   '/:id/submit-for-approval',
   requirePermission('invoices:edit'),
   validateBody(noteSchema),
   async (req: Request, res: Response) => {
     const body = req.body as z.infer<typeof noteSchema>;
-    const updated = await transitionInvoice(
+    const result = await submitInvoiceForApproval(
       req.user!.organization_id,
       req.user!.id,
+      req.user!.email,
       req.params.id,
-      'pending_approval',
-      { note: body.note },
+      body.note,
     );
-    const detail = await getInvoiceDetail(req.user!.organization_id, updated.id);
-    res.status(200).json({ data: detail });
+    res.status(200).json({ data: { ...result.invoice, approval_id: result.approvalId } });
   },
 );
 
-/** POST /v1/invoices/:id/approve — pending_approval -> approved. */
-invoicesRouter.post(
-  '/:id/approve',
-  requirePermission('invoices:approve'),
-  validateBody(noteSchema),
+/**
+ * POST /v1/invoices/:id/approve — removed as a direct endpoint in
+ * v0.6.3. Invoice drafts are approved only through the approval center
+ * (POST /v1/approvals/:id/decide), with MFA step-up — the same rule as
+ * load drafts. A direct approve would bypass the MFA gate.
+ */
+invoicesRouter.post('/:id/approve', requirePermission('invoices:approve'), () => {
+  throw conflict(
+    'Invoice drafts are approved only through the approval center (POST /v1/approvals/:id/decide), with MFA step-up — not through this endpoint.',
+  );
+});
+
+/** GET /v1/invoices/:id/pdf — printable PDF for the invoice. */
+invoicesRouter.get(
+  '/:id/pdf',
+  requirePermission('invoices:view'),
   async (req: Request, res: Response) => {
-    const body = req.body as z.infer<typeof noteSchema>;
-    const updated = await transitionInvoice(
-      req.user!.organization_id,
-      req.user!.id,
-      req.params.id,
-      'approved',
-      { note: body.note },
-    );
-    const detail = await getInvoiceDetail(req.user!.organization_id, updated.id);
-    res.status(200).json({ data: detail });
+    const result = await generateInvoicePdf(req.user!.organization_id, req.params.id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${result.invoiceNumber}.pdf"`);
+    res.setHeader('X-Invoice-Template', result.templateName);
+    res.setHeader('X-Invoice-Pages', String(result.pages));
+    res.status(200).send(result.pdf);
   },
 );
 
@@ -391,11 +466,7 @@ invoicesRouter.post(
   requirePermission('invoices:edit'),
   async (req: Request, res: Response) => {
     await loadInvoiceOr404(req);
-    const result = await verifyInvoiceRate(
-      req.user!.organization_id,
-      req.user!.id,
-      req.params.id,
-    );
+    const result = await verifyInvoiceRate(req.user!.organization_id, req.user!.id, req.params.id);
     res.status(201).json({ data: result });
   },
 );
@@ -410,7 +481,10 @@ invoicesRouter.get(
     if (!check) throw notFound('This invoice has not been rate-verified yet');
     const discrepancies = await getRateDiscrepancies(req.user!.organization_id, req.params.id);
     res.status(200).json({
-      data: { check: serializeRateCheck(check), discrepancies: discrepancies.map(serializeRateDiscrepancy) },
+      data: {
+        check: serializeRateCheck(check),
+        discrepancies: discrepancies.map(serializeRateDiscrepancy),
+      },
     });
   },
 );
@@ -426,9 +500,89 @@ invoicesRouter.get(
   },
 );
 
-const discrepancyDecisionSchema = z
-  .object({ note: z.string().min(1).max(2000) })
-  .strict();
+const discrepancyDecisionSchema = z.object({ note: z.string().min(1).max(2000) }).strict();
+
+/** POST /v1/invoices/:id/readiness — check the packet is complete. */
+invoicesRouter.post(
+  '/:id/readiness',
+  requirePermission('invoices:edit'),
+  async (req: Request, res: Response) => {
+    await loadInvoiceOr404(req);
+    const result = await checkInvoiceReadiness(
+      req.user!.organization_id,
+      req.user!.id,
+      req.params.id,
+    );
+    res.status(201).json({ data: result });
+  },
+);
+
+/** GET /v1/invoices/:id/readiness — latest readiness run and its gaps. */
+invoicesRouter.get(
+  '/:id/readiness',
+  requirePermission('invoices:view'),
+  async (req: Request, res: Response) => {
+    await loadInvoiceOr404(req);
+    const readiness = await getLatestReadiness(req.user!.organization_id, req.params.id);
+    if (!readiness) throw notFound('This invoice has not had a readiness check yet');
+    const gaps = await getReadinessGaps(req.user!.organization_id, req.params.id);
+    res.status(200).json({
+      data: {
+        readiness: serializeInvoiceReadiness(readiness),
+        gaps: gaps.map(serializeReadinessGap),
+      },
+    });
+  },
+);
+
+/** GET /v1/invoices/:id/readiness-checks — readiness history. */
+invoicesRouter.get(
+  '/:id/readiness-checks',
+  requirePermission('invoices:view'),
+  async (req: Request, res: Response) => {
+    await loadInvoiceOr404(req);
+    const runs = await listReadiness(req.user!.organization_id, req.params.id);
+    res.status(200).json({ data: runs.map(serializeInvoiceReadiness) });
+  },
+);
+
+/** POST /v1/invoices/:id/readiness-gaps/:gapId/resolve — resolve with a note. */
+invoicesRouter.post(
+  '/:id/readiness-gaps/:gapId/resolve',
+  requirePermission('invoices:edit'),
+  validateBody(discrepancyDecisionSchema),
+  async (req: Request, res: Response) => {
+    await loadInvoiceOr404(req);
+    const body = req.body as z.infer<typeof discrepancyDecisionSchema>;
+    const updated = await decideReadinessGap(
+      req.user!.organization_id,
+      req.user!.id,
+      req.params.gapId,
+      'resolved',
+      body.note,
+    );
+    res.status(200).json({ data: serializeReadinessGap(updated) });
+  },
+);
+
+/** POST /v1/invoices/:id/readiness-gaps/:gapId/dismiss — dismiss with a note. */
+invoicesRouter.post(
+  '/:id/readiness-gaps/:gapId/dismiss',
+  requirePermission('invoices:edit'),
+  validateBody(discrepancyDecisionSchema),
+  async (req: Request, res: Response) => {
+    await loadInvoiceOr404(req);
+    const body = req.body as z.infer<typeof discrepancyDecisionSchema>;
+    const updated = await decideReadinessGap(
+      req.user!.organization_id,
+      req.user!.id,
+      req.params.gapId,
+      'dismissed',
+      body.note,
+    );
+    res.status(200).json({ data: serializeReadinessGap(updated) });
+  },
+);
 
 /** POST /v1/invoices/:id/rate-discrepancies/:discrepancyId/resolve — resolve with a note. */
 invoicesRouter.post(

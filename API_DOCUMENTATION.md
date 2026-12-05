@@ -147,8 +147,11 @@ See [SECURITY.md](SECURITY.md) and [docs/DOCUMENT_INFRASTRUCTURE.md](docs/DOCUME
 | `/invoices/sweep-overdue` | POST | Move sent/due invoices to due/overdue by due date |
 | `/invoices/:id` | GET | One invoice with line items, payments, history, paid/balance |
 | `/invoices/:id` | PATCH | Edit a draft invoice (line items and/or dates; totals recomputed) |
-| `/invoices/:id/submit-for-approval` | POST | draft -> pending_approval |
-| `/invoices/:id/approve` | POST | pending_approval -> approved (direct approval; approval-center wiring in v0.6.3) |
+| `/invoices/:id/pdf` | GET | Printable PDF (paginated, DRAFT-marked while draft/pending_approval; void invoices refused) |
+| `/invoices/templates` | GET, POST | List/create invoice templates (one per customer + one org default) |
+| `/invoices/templates/:id` | GET | One template |
+| `/invoices/:id/submit-for-approval` | POST | draft -> pending_approval; gated on a rate check with no open discrepancies and a ready packet; creates the approval-center row and returns `approval_id` |
+| `/invoices/:id/approve` | POST | 409 — drafts are approved only through the approval center (`POST /approvals/:id/decide`, MFA step-up) |
 | `/invoices/:id/return-to-draft` | POST | pending_approval -> draft |
 | `/invoices/:id/void` | POST | Void an invoice (draft/pending_approval/approved; audited; load returns to delivered) |
 | `/invoices/:id/dispute` | POST | sent/due/overdue -> disputed (note required) |
@@ -167,7 +170,7 @@ Invoice statuses: `draft`, `pending_approval`, `approved`, `submitted`, `sent`, 
 | `/approvals/:id/decide` | POST | Approve, edit, or reject. Body: `{ "decision": "approved" \| "edited" \| "rejected", "edits": {...}, "note": "..." }` |
 | `/approvals/history` | GET | Decision history with actor, timestamp, payload version, and edits |
 
-Rules: an approval is for a specific payload version. Approving an edited draft approves the edited version, and the edits are stored. Rejecting an approval creates an exception for the workflow to handle. Approval decisions are immutable once recorded.
+Rules: an approval is for a specific payload version. Approving an edited draft approves the edited version, and the edits are stored. Rejecting an approval creates an exception for the workflow to handle. Approval decisions are immutable once recorded. Invoice approvals (`invoice_draft`, `invoice_submission`) do not support `edited` decisions — an edit stored on the approval would never reach the invoice, so the approver approves, rejects, or returns the draft for changes. Deciding any approval requires MFA step-up (`totp_enabled`).
 
 ## 8. Exceptions (implemented v0.3.3; creation is by agents/system in Phase 3+)
 

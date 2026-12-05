@@ -22,11 +22,50 @@ tables). See CHANGELOG [0.6.0] and `docs/INVOICE_MANAGEMENT.md`. Not
 done: approval-center wiring for invoice drafts (v0.6.3); submission
 channels (v0.6.5); paid is reached only via recorded payments.
 
-## v0.6.1 Rate Verification — NOT STARTED
+## v0.6.1 Rate Verification — COMPLETE 2026-12-05
 
-## v0.6.2 Supporting Document Validation — NOT STARTED
+- [x] Match invoice with approved rate confirmation (deterministic comparison vs the current rate confirmation).
+- [x] Validate agreed freight rate (line haul / fuel / accessorial sums, error on mismatch).
+- [x] Validate additional charges (extra charges need a matched supporting document; rate con covers accessorials up to its agreed total).
+- [x] Validate deductions (negative items need a matched supporting document; a proven deduction explains a lower total).
+- [x] Detect discrepancies (six types; error vs warning; expected vs actual cents).
+- [x] Generate discrepancy reports (latest check + history endpoints; resolve/dismiss with notes).
 
-## v0.6.3 Invoice Generation — NOT STARTED
+Verified: `tests/rateVerification.test.ts` 7/7; Python mirror
+`apps/agents/tests/test_invoice_rate_check.py` 7/7; migration 026
+applied on dev. See CHANGELOG [0.6.1] and `docs/RATE_VERIFICATION.md`.
+Not done: the approval/submission gates that consume open discrepancies
+(v0.6.2/v0.6.3).
+
+## v0.6.2 Supporting Document Validation — COMPLETE 2026-12-05
+
+- [x] Check POD availability (matched POD, or signed BOL serving as POD).
+- [x] Check BOL availability where required.
+- [x] Check supporting receipts (every accessorial charge beyond rate-con coverage needs a matched document).
+- [x] Validate document-to-load matching (only matched, non-deleted documents count).
+- [x] Identify missing supporting information (no billing target = error; no billing email = warning).
+- [x] Prevent incomplete invoice submission (readiness snapshots + `isInvoiceReady` for the v0.6.3/v0.6.5 gates).
+
+Verified: `tests/readiness.test.ts` 7/7; Python mirror
+`apps/agents/tests/test_invoice_readiness.py` 9/9; migration 027
+applied on dev. See CHANGELOG [0.6.2] and
+`docs/SUPPORTING_DOCUMENT_VALIDATION.md`. Not done: the approval and
+submission gates that consume `isInvoiceReady` (v0.6.3, v0.6.5).
+
+## v0.6.3 Invoice Generation — COMPLETE 2026-12-05
+
+- [x] Generate PDF invoices (dependency-free writer; Letter, paginated, DRAFT marking; on demand, never stored).
+- [x] Use customizable templates (one per customer + one org default; customer > default > built-in).
+- [x] Approval gate: submit-for-approval requires a rate check with no open discrepancies and a ready packet; creates the approval-center row in the same transaction.
+- [x] Invoice agent graph (Agent E): build draft → verify rate → check readiness → review; ends awaiting_approval or blocked, never approves.
+- [x] Approval-center-only approval (direct approve is 409; `edited` decisions refused; MFA step-up required).
+
+Verified: `tests/generation.test.ts` 11/11; Python mirror
+`apps/agents/tests/test_invoice_agent.py` 8/8; migration 028
+applied on dev. See CHANGELOG [0.6.3] and
+`docs/INVOICE_GENERATION.md`. Not done: template edit/delete
+endpoints (create/list/get only); no submission channels yet
+(v0.6.5).
 
 ## v0.6.4 Accounting Integration — NOT STARTED
 

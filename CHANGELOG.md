@@ -2,6 +2,81 @@
 
 All notable changes to TruckingOps AI are documented here. The format is based on Keep a Changelog. Versioning follows semantic versioning: PATCH for bug fixes and small improvements, MINOR for backward-compatible features, MAJOR for breaking architectural or API changes.
 
+## [0.6.3] - 2026-12-05
+
+### Added
+
+- Invoice generation (`services/invoiceGeneration.ts`, migration 028): on-demand printable PDF (`GET /v1/invoices/:id/pdf`, Letter, paginated with "Page X of Y", DRAFT marking on draft/pending-approval invoices; generated, never stored; void invoices refused with 409). Dependency-free writer; totals printed are the invoice totals, the writer computes no money.
+- Invoice templates (`invoice_templates`): one per customer plus one organization default; customer template wins over default over the built-in wording. Endpoints for create/list/get; a second template for the same customer (or a second default) is a 409, an unknown customer a 404.
+- Gated submit-for-approval (`services/invoiceGeneration.ts`): a draft needs a rate verification with no open discrepancies and a ready packet (`isInvoiceReady`) before it can be submitted; the approval row (`invoice_draft`) and the move to `pending_approval` happen in one transaction. The approval payload snapshots the invoice number, totals, rate comparison, readiness result and line items with their supporting documents.
+- Approval-center-only invoice approval: the direct `POST /v1/invoices/:id/approve` now returns 409 pointing at the approval center (MFA step-up, same as load drafts). An `edited` decision on an invoice approval is refused with 400 — an edit stored on the approval would never reach the invoice. Rejecting opens an `exception` and leaves the invoice `pending_approval` for the office to return to draft.
+- Invoice agent graph (`apps/agents/invoice_agent/graph.py`, Agent E): `build_draft` → `verify_rate` → `check_readiness` → `review`, reusing the same pure rate/readiness functions as the API. Runs end `awaiting_approval` or `blocked`; the graph never approves. Registered in `main.py` as `invoice_automation` (`POST /agents/invoice/run`, app version 0.6.3).
+- Docs: `docs/INVOICE_GENERATION.md`; `docs/PHASE5_CHECKLIST.md` v0.6.3.
+
+### Changed
+
+- `transitionInvoice` accepts an optional transaction client so a caller can keep the approval insert and the status move in one transaction.
+- `tests/invoices.test.ts` approval flows now go through the approval center with MFA; shared test helpers gained `seedDeliveredLoad`/`seedMatchedDoc`/`makeReadyInvoice`/`loginWithMfa`/`decideInvoiceApproval` and `TestOrg.password`.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/generation.test.ts` (11) — all pass, including PDF content verified with `pdftotext`, multi-page pagination, template selection, the submit gate (no rate check / open discrepancies / unreadiness), and approval through the center with MFA (approve, reject, edited-refused, direct-approve-refused, no-MFA-refused). Python invoice-agent tests 8/8. `tests/migrations.test.ts` updated (28 migrations, `invoice_templates` table). Migration 028 applied on dev. Full API suite 249/249 (30 files); shared tests 3/3; web `tsc --noEmit` and `next build` pass.
+
+### Security review
+
+- The PDF endpoint requires `invoices:view`, tenant-scoped; the template endpoints require `invoices:edit` (create) / `invoices:view` (read).
+- The submit gate re-checks rate and readiness at submit time, so a draft edited after its last check cannot pass on a stale snapshot.
+- The approval row and the status transition share one transaction; a failed transition cannot leave an orphan approval.
+- The PDF writer escapes `(`, `)` and `\` in literal strings, so invoice text cannot break the PDF structure.
+- The direct approve endpoint is gone, so the MFA step-up in the approval center cannot be bypassed.
+
+## [0.6.2] - 2026-12-05
+
+### Added
+
+- Supporting document validation (`services/invoiceReadiness.ts`, migration 027): `POST /v1/invoices/:id/readiness` checks the packet is complete — a signed POD (or a signed BOL serving as the POD, reusing the Phase 4 `getLoadPaperwork` rule), a BOL, proof for every claimed accessorial charge beyond what the rate confirmation covers (reusing the v0.6.1 comparison), a rate verification with no open discrepancies, and the billing information needed to send the invoice. Error gaps block submission; a missing billing email is a warning only.
+- Readiness snapshots (`invoice_readiness`, `invoice_readiness_gaps`): re-running supersedes the previous run but never rewrites it; gaps are resolved/dismissed with a mandatory note. Endpoints for the latest run, the run history, and gap decisions.
+- `isInvoiceReady` helper for the v0.6.3 approval gate and the v0.6.5 submission gate (the check itself does not change invoice status).
+- Python mirror: `apps/agents/invoice_agent/readiness.py` (pure `evaluate_readiness`, same rules) with 9 tests in `apps/agents/tests/test_invoice_readiness.py`.
+- Web: the invoice detail page shows the rate verification (status, comparison, open discrepancies, Verify rate button) and the readiness result (status, POD/BOL/rate summary, open gaps, Check readiness button).
+- Docs: `docs/SUPPORTING_DOCUMENT_VALIDATION.md`; `docs/PHASE5_CHECKLIST.md` v0.6.2.
+
+### Fixed
+
+- The readiness-gap routes referenced `discrepancyDecisionSchema` before its `const` declaration (route registration runs at module load, so the temporal dead zone failed the whole router). The schema now sits above the first route that uses it.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/readiness.test.ts` (7) — all pass, including a signed BOL accepted as the POD, a detention charge flagged as a missing receipt even after its rate discrepancies were resolved, and a readiness run going from blocked to ready once the rate check matches. Python mirror tests 9/9. `tests/migrations.test.ts` updated (27 migrations, new tables). Migration 027 applied on dev.
+
+### Security review
+
+- Readiness reads only: it never edits an invoice, a document, or a match. Gap decisions are audit-logged with actor, type and note.
+- A document counts toward the packet only when a `document_matches` row links it to the invoice's load in the same organization and the document is not deleted.
+
+## [0.6.1] - 2026-12-05
+
+### Added
+
+- Rate verification (`services/invoiceRateVerification.ts`, migration 026): `POST /v1/invoices/:id/rate-check` compares an invoice deterministically against the load's current rate confirmation — line haul, fuel surcharge and accessorial sums must match (mismatch = `error` with expected vs actual cents); the invoice total must equal the rate-confirmation total plus verified deductions. Extra charges and deductions need a supporting document matched to the load (`warning` when unproven); the rate confirmation itself covers accessorials up to its agreed accessorial total, so a clean invoice verifies with zero discrepancies.
+- Verification snapshots (`invoice_rate_checks`, `invoice_rate_discrepancies`): re-running supersedes the previous check (`is_current`) but never rewrites it; discrepancies stay open until a human resolves or dismisses them with a mandatory note (`POST .../rate-discrepancies/:id/resolve|dismiss`). Endpoints for the latest check and the full check history.
+- `hasOpenRateDiscrepancies` helper for the v0.6.2/v0.6.3 gates (verification itself does not change invoice status).
+- Python mirror: `apps/agents/invoice_agent/rate_check.py` (pure `compare_invoice_to_rate`, same rules) with 7 tests in `apps/agents/tests/test_invoice_rate_check.py`.
+- Docs: `docs/RATE_VERIFICATION.md`; `docs/PHASE5_CHECKLIST.md` v0.6.1.
+
+### Fixed
+
+- The first version of the comparison flagged the rate confirmation's own accessorial lump sum as an unverified extra charge (it had no supporting document). The rate confirmation now covers accessorials up to its agreed total; only the excess needs a matched document. Found by reasoning through the clean-invoice case before any test ran.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/rateVerification.test.ts` (7) — all pass, including a proven deduction explaining a lower total and a matched document clearing an extra-charge warning while the money mismatch stays. Python mirror tests 7/7. `tests/migrations.test.ts` updated (26 migrations, 41 permissions — only `invoices:edit` is new in v0.6.0; the other four invoice keys were seeded in migration 001). Migration 026 applied on dev.
+
+### Security review
+
+- Verification reads only: it never edits an invoice, a rate confirmation, or a document. Discrepancy decisions are audit-logged with actor, type and note.
+- A supporting document counts as proof only when a `document_matches` row links it to the invoice's load in the same organization; a document id alone is not enough.
+
 ## [0.6.0] - 2026-12-05
 
 ### Added
@@ -12,7 +87,7 @@ All notable changes to TruckingOps AI are documented here. The format is based o
 - Append-only invoice history (`invoice_history` + trigger, same pattern as `audit_logs`): every transition and edit is recorded with actor, from/to status, action and note.
 - Payments (`POST /v1/invoices/:id/payments`): recorded only on submitted/sent/due/overdue invoices, currency must match, full payment moves the invoice to `paid`. Detail responses carry `amount_paid_cents`, `balance_cents`, a derived `is_overdue` flag and an `aging_bucket`.
 - Overdue sweep (`POST /v1/invoices/sweep-overdue`): `sent` invoices whose due date has arrived become `due`; `sent`/`due` invoices past due become `overdue`. Each move is recorded in history.
-- Permissions `invoices:view`, `invoices:create`, `invoices:edit`, `invoices:approve`, `invoices:submit` (Owner and Office/AR Clerk: all five; Dispatcher: view only, per the role description in migration 001).
+- Permissions: `invoices:edit` is new in this version (migration 025 grants it to Owner and Office/AR Clerk, and grants `invoices:view` to Dispatcher for invoice status visibility). `invoices:view`, `invoices:create`, `invoices:approve` and `invoices:submit` were already seeded by migration 001. A Dispatcher can view an invoice but sees no payment detail: the detail endpoint returns an empty payments list and null paid/balance figures without `invoices:edit`.
 - One active invoice per load (partial unique index on `invoices (load_id)` where status is not `void`).
 - Line-item ordering (`invoice_line_items.sequence`): items keep insertion order.
 - Web: `/invoices` list with status filter and `/invoices/[id]` detail (line items, payments, history, paid/balance, status actions).

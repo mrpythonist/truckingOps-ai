@@ -402,6 +402,16 @@ approvalsRouter.post(
       }
       loadEdits = parsed.data;
     }
+    // Invoice approvals do not support edits: the edits would be stored
+    // on the approval but never applied to the invoice. The approver
+    // approves, rejects, or returns the draft for changes instead.
+    const isInvoiceSubject =
+      approval.subject_type === 'invoice_draft' || approval.subject_type === 'invoice_submission';
+    if (body.decision === 'edited' && isInvoiceSubject) {
+      throw validationError(
+        'Invoice approvals do not support edits: approve the draft, reject it, or return it to draft for changes.',
+      );
+    }
     const result = await withTransaction(async (client) => {
       const decided = await client.query(
         `UPDATE approvals SET status = $1, decided_by = $2, decision = $3,

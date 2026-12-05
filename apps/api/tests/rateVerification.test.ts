@@ -4,9 +4,7 @@ import request from 'supertest';
 import { app, closeTestResources, registerOrg, type TestOrg } from './helpers';
 import { query, queryOne } from '../src/db';
 
-async function seedDeliveredLoad(
-  orgId: string,
-): Promise<{ loadId: string; rateConId: string }> {
+async function seedDeliveredLoad(orgId: string): Promise<{ loadId: string; rateConId: string }> {
   const broker = await queryOne<{ id: string }>(
     `INSERT INTO brokers (organization_id, name, mc_number) VALUES ($1, 'ACME Freight Brokers LLC', 'MC-123456') RETURNING id`,
     [orgId],
@@ -148,9 +146,7 @@ describe('rate verification', () => {
         ],
       });
     const first = await verify(org, id);
-    const firstTypes = first.body.data.discrepancies
-      .map((d: { type: string }) => d.type)
-      .sort();
+    const firstTypes = first.body.data.discrepancies.map((d: { type: string }) => d.type).sort();
     expect(firstTypes).toEqual([
       'accessorial_mismatch',
       'extra_charge_unverified',
@@ -159,9 +155,7 @@ describe('rate verification', () => {
     // Prove the detention charge with a document matched to the load.
     await attachMatchedProof(org.organization_id, loadId, id, 'Detention (2h)');
     const second = await verify(org, id);
-    const secondTypes = second.body.data.discrepancies
-      .map((d: { type: string }) => d.type)
-      .sort();
+    const secondTypes = second.body.data.discrepancies.map((d: { type: string }) => d.type).sort();
     // The evidence warning is gone; the money still differs from the rate con.
     expect(secondTypes).toEqual(['accessorial_mismatch', 'total_mismatch']);
     // The new check supersedes the old one.
@@ -169,9 +163,7 @@ describe('rate verification', () => {
       .get(`/v1/invoices/${id}/rate-checks`)
       .set('Authorization', `Bearer ${org.access_token}`);
     expect(history.body.data).toHaveLength(2);
-    expect(history.body.data.filter((c: { is_current: boolean }) => c.is_current)).toHaveLength(
-      1,
-    );
+    expect(history.body.data.filter((c: { is_current: boolean }) => c.is_current)).toHaveLength(1);
     expect(history.body.data[0].status).toBe('mismatch');
   });
 
@@ -190,16 +182,9 @@ describe('rate verification', () => {
         ],
       });
     const first = await verify(org, id);
-    const firstTypes = first.body.data.discrepancies
-      .map((d: { type: string }) => d.type)
-      .sort();
+    const firstTypes = first.body.data.discrepancies.map((d: { type: string }) => d.type).sort();
     expect(firstTypes).toEqual(['deduction_unverified', 'total_mismatch']);
-    await attachMatchedProof(
-      org.organization_id,
-      loadId,
-      id,
-      'Late delivery deduction',
-    );
+    await attachMatchedProof(org.organization_id, loadId, id, 'Late delivery deduction');
     const second = await verify(org, id);
     expect(second.body.data.check.status).toBe('match');
     expect(second.body.data.discrepancies).toEqual([]);
@@ -257,10 +242,7 @@ describe('rate verification', () => {
     const { loadId } = await seedDeliveredLoad(org.organization_id);
     const created = await createInvoice(org, loadId);
     const id = created.body.data.id as string;
-    await query(
-      `UPDATE rate_confirmations SET is_current = FALSE WHERE load_id = $1`,
-      [loadId],
-    );
+    await query(`UPDATE rate_confirmations SET is_current = FALSE WHERE load_id = $1`, [loadId]);
     const res = await verify(org, id);
     expect(res.status).toBe(409);
   });

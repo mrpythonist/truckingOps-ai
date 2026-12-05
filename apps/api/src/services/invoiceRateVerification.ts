@@ -95,7 +95,9 @@ export interface RateConfirmationMoney {
 
 /** Pure comparison: the same rules live in the Python invoice_agent mirror. */
 export function compareInvoiceToRate(
-  items: Array<Pick<InvoiceLineItemRow, 'description' | 'category' | 'amount_cents' | 'supporting_document_id'>>,
+  items: Array<
+    Pick<InvoiceLineItemRow, 'description' | 'category' | 'amount_cents' | 'supporting_document_id'>
+  >,
   rateCon: RateConfirmationMoney,
   verifiedDocumentIds: Set<string>,
 ): { comparison: RateComparison; discrepancies: RateDiscrepancyInput[] } {
@@ -105,7 +107,9 @@ export function compareInvoiceToRate(
   const fuel = items
     .filter((i) => i.category === 'fuel_surcharge')
     .reduce((s, i) => s + i.amount_cents, 0);
-  const positives = items.filter((i) => i.category !== 'line_haul' && i.category !== 'fuel_surcharge' && i.amount_cents >= 0);
+  const positives = items.filter(
+    (i) => i.category !== 'line_haul' && i.category !== 'fuel_surcharge' && i.amount_cents >= 0,
+  );
   const accessorial = positives.reduce((s, i) => s + i.amount_cents, 0);
   const deductions = items.filter((i) => i.amount_cents < 0);
   const total = items.reduce((s, i) => s + i.amount_cents, 0);
@@ -208,21 +212,21 @@ export function compareInvoiceToRate(
   return { comparison, discrepancies };
 }
 
+function toIso(value: unknown): string | null {
+  if (value == null) return null;
+  if (value instanceof Date) return value.toISOString();
+  return String(value);
+}
+
 function serializeCheck(row: RateCheckRow): Record<string, unknown> {
-  return {
-    ...row,
-    created_at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
-  };
+  return { ...row, created_at: toIso(row.created_at) };
 }
 
 function serializeDiscrepancy(row: RateDiscrepancyRow): Record<string, unknown> {
   return {
     ...row,
-    created_at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
-    resolved_at:
-      row.resolved_at instanceof Date
-        ? row.resolved_at.toISOString()
-        : row.resolved_at,
+    created_at: toIso(row.created_at),
+    resolved_at: toIso(row.resolved_at),
   };
 }
 
@@ -417,8 +421,7 @@ export async function decideRateDiscrepancy(
     );
     if (found.rows.length === 0) throw notFound('Rate discrepancy not found');
     const row = found.rows[0];
-    if (row.status !== 'open')
-      throw conflict(`This discrepancy is already ${row.status}`);
+    if (row.status !== 'open') throw conflict(`This discrepancy is already ${row.status}`);
     const updated = await client.query<RateDiscrepancyRow>(
       `UPDATE invoice_rate_discrepancies
        SET status = $1, resolution_note = $2, resolved_by = $3, resolved_at = now()

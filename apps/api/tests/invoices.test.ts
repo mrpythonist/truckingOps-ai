@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { app, closeTestResources, registerOrg, uniqueEmail, type TestOrg } from './helpers';
+import {
+  app,
+  closeTestResources,
+  decideInvoiceApproval,
+  loginWithMfa,
+  registerOrg,
+  seedMatchedDoc,
+  uniqueEmail,
+  type TestOrg,
+} from './helpers';
 import { query, queryOne } from '../src/db';
 
 async function loginAs(org: TestOrg, role: string): Promise<string> {
@@ -184,17 +193,37 @@ describe('invoice management', () => {
         ],
       });
     expect(bad.status).toBe(400);
-    // Submit for approval, approve, then editing is refused.
+    // Restore the rate-con items so the packet verifies, then submit and
+    // approve through the approval center (v0.6.3); editing is then refused.
+    const restored = await request(app)
+      .patch(`/v1/invoices/${id}`)
+      .set('Authorization', `Bearer ${org.access_token}`)
+      .send({
+        line_items: [
+          { description: 'Line haul — load', category: 'line_haul', amount_cents: 245000 },
+          { description: 'Fuel surcharge', category: 'fuel_surcharge', amount_cents: 15000 },
+          { description: 'Accessorials', category: 'other', amount_cents: 10000 },
+        ],
+      });
+    expect(restored.status).toBe(200);
+    await seedMatchedDoc(org.organization_id, loadId, 'pod');
+    await seedMatchedDoc(org.organization_id, loadId, 'bol');
+    await request(app)
+      .post(`/v1/invoices/${id}/rate-check`)
+      .set('Authorization', `Bearer ${org.access_token}`)
+      .send({});
+    await request(app)
+      .post(`/v1/invoices/${id}/readiness`)
+      .set('Authorization', `Bearer ${org.access_token}`)
+      .send({});
     const submitted = await request(app)
       .post(`/v1/invoices/${id}/submit-for-approval`)
       .set('Authorization', `Bearer ${org.access_token}`)
       .send({});
     expect(submitted.status).toBe(200);
-    const approved = await request(app)
-      .post(`/v1/invoices/${id}/approve`)
-      .set('Authorization', `Bearer ${org.access_token}`)
-      .send({});
-    expect(approved.status).toBe(200);
+    const mfaToken = await loginWithMfa(org.access_token, org.email, org.password);
+    const decided = await decideInvoiceApproval(mfaToken, id, 'approved');
+    expect(decided.status).toBe(200);
     const afterApprove = await request(app)
       .patch(`/v1/invoices/${id}`)
       .set('Authorization', `Bearer ${org.access_token}`)
@@ -207,12 +236,24 @@ describe('invoice management', () => {
     const { loadId } = await seedDeliveredLoad(org.organization_id);
     const created = await createInvoice(org, loadId);
     const id = created.body.data.id as string;
-    // Approve straight from draft is refused.
+    // A direct approve is refused: approval goes through the center.
     const early = await request(app)
       .post(`/v1/invoices/${id}/approve`)
       .set('Authorization', `Bearer ${org.access_token}`)
       .send({});
     expect(early.status).toBe(409);
+    expect(early.body.error.message).toContain('approval center');
+    // Build the packet so submit-for-approval passes its gates.
+    await seedMatchedDoc(org.organization_id, loadId, 'pod');
+    await seedMatchedDoc(org.organization_id, loadId, 'bol');
+    await request(app)
+      .post(`/v1/invoices/${id}/rate-check`)
+      .set('Authorization', `Bearer ${org.access_token}`)
+      .send({});
+    await request(app)
+      .post(`/v1/invoices/${id}/readiness`)
+      .set('Authorization', `Bearer ${org.access_token}`)
+      .send({});
     const submitted = await request(app)
       .post(`/v1/invoices/${id}/submit-for-approval`)
       .set('Authorization', `Bearer ${org.access_token}`)
@@ -229,11 +270,12 @@ describe('invoice management', () => {
       .post(`/v1/invoices/${id}/submit-for-approval`)
       .set('Authorization', `Bearer ${org.access_token}`)
       .send({});
+    const mfaToken = await loginWithMfa(org.access_token, org.email, org.password);
+    const decided = await decideInvoiceApproval(mfaToken, id, 'approved');
+    expect(decided.status).toBe(200);
     const approved = await request(app)
-      .post(`/v1/invoices/${id}/approve`)
-      .set('Authorization', `Bearer ${org.access_token}`)
-      .send({});
-    expect(approved.status).toBe(200);
+      .get(`/v1/invoices/${id}`)
+      .set('Authorization', `Bearer ${org.access_token}`);
     expect(approved.body.data.status).toBe('approved');
     expect(approved.body.data.approved_by).toBe(org.user_id);
     // Voiding returns the load to delivered so it can be re-invoiced.
@@ -279,16 +321,35 @@ describe('invoice management', () => {
       .send({ load_id: loadId });
     expect(created.status).toBe(201);
     const id = created.body.data.id as string;
-    // Dispatcher cannot approve.
+    // Dispatcher cannot approve: the direct endpoint needs invoices:approve.
+    await seedMatchedDoc(orgA.organization_id, loadId, 'pod');
+    await seedMatchedDoc(orgA.organization_id, loadId, 'bol');
     await request(app)
+      .post(`/v1/invoices/${id}/rate-check`)
+      .set('Authorization', `Bearer ${clerk}`)
+      .send({});
+    await request(app)
+      .post(`/v1/invoices/${id}/readiness`)
+      .set('Authorization', `Bearer ${clerk}`)
+      .send({});
+    const submitted = await request(app)
       .post(`/v1/invoices/${id}/submit-for-approval`)
       .set('Authorization', `Bearer ${clerk}`)
       .send({});
+    expect(submitted.status).toBe(200);
     const approveDenied = await request(app)
       .post(`/v1/invoices/${id}/approve`)
       .set('Authorization', `Bearer ${dispatcher}`)
       .send({});
     expect(approveDenied.status).toBe(403);
+    // A Dispatcher may view the invoice but sees no payment detail.
+    const asDispatcher = await request(app)
+      .get(`/v1/invoices/${id}`)
+      .set('Authorization', `Bearer ${dispatcher}`);
+    expect(asDispatcher.status).toBe(200);
+    expect(asDispatcher.body.data.payments).toEqual([]);
+    expect(asDispatcher.body.data.amount_paid_cents).toBeNull();
+    expect(asDispatcher.body.data.balance_cents).toBeNull();
     // Another tenant sees 404 everywhere.
     const cross = await request(app)
       .get(`/v1/invoices/${id}`)

@@ -229,25 +229,38 @@ Acceptance criteria:
   including the duplicate, missing-document, incorrect-amount, and
   human-rejection variants.
 
-## Phase 6: Tracking, Dispatch & Communication Agents (v0.7.0–v0.7.5) — NOT STARTED
+## Phase 6: Tracking, Dispatch & Communication Agents (v0.7.0–v0.7.5) — COMPLETE 2026-12-05 (built and verified locally, NOT pushed — push gate)
 
-- **v0.7.0 Tracking Integration Framework:** adapter architecture, Samsara
-  and Motive API research, secure auth, authorized tracking data retrieval,
-  sync status, unavailable-data handling.
-- **v0.7.1 Load Tracking Agent:** pickup/transit/delivery monitoring,
-  missing check-in and delay detection, exception alerts, ETA handling from
-  available data only, tracking history.
-- **v0.7.2 Dispatch Coordination Agent:** driver/truck availability,
-  equipment compatibility, schedule conflicts, assignment recommendations,
-  dispatch instruction preparation, approval-based dispatch, history.
-- **v0.7.3 Broker Communication Agent:** email classification, load context
-  retrieval, status/pickup/delivery confirmation drafts, missing-information
-  requests, communication approval, history.
-- **v0.7.4 Driver Communication Workflows:** preferences, approved
-  templates, pickup/delivery/document reminders, escalation, history.
-- **v0.7.5 Tracking and Communication Reliability:** missing GPS data,
-  delayed updates, incorrect ETAs, communication failures, duplicate
-  events, unauthorized dispatch actions, escalation-policy validation.
+- **v0.7.0 Tracking Integration Framework — COMPLETE 2026-12-05:** adapter
+  architecture, Samsara and Motive API research (official docs read live),
+  secure auth (encrypted credentials, Motive OAuth), authorized tracking
+  data retrieval, sync status, unavailable-data handling. Stub-tested
+  only — no live account. Tests 11/11.
+- **v0.7.1 Load Tracking Agent — COMPLETE 2026-12-05:** pickup/transit/
+  delivery monitoring, missing check-in and delay detection, exception
+  alerts, ETA handling from available data only (never invented),
+  tracking history. Agent F graph. Tests 11/11 API + 10/10 Python.
+- **v0.7.2 Dispatch Coordination Agent — COMPLETE 2026-12-05:** driver/truck
+  availability, equipment compatibility, schedule conflicts, assignment
+  recommendations, dispatch instruction preparation, approval-based
+  dispatch, history. Agent G graph. Tests 11/11 API + 10/10 Python.
+- **v0.7.3 Broker Communication Agent — COMPLETE 2026-12-05:** email
+  classification (Phase 3 classifier), load context retrieval,
+  status/pickup/delivery confirmation drafts, missing-information
+  requests, communication approval (log-mode send only), history.
+  Unusual broker requests escalate as exceptions, never answered.
+  Agent H graph. Tests 11/11 API + 11/11 Python.
+- **v0.7.4 Driver Communication Workflows — COMPLETE 2026-12-05:**
+  preferences (channel, quiet hours, opt-out), approved templates
+  (strict placeholder allowlist), pickup/delivery/document reminders,
+  escalation (quiet hours / opt-out / no contact refused + exception),
+  history. Approval before any send; SMS/app have no provider wired.
+  Tests 13/13 API + 8/8 Python.
+- **v0.7.5 Tracking and Communication Reliability — COMPLETE 2026-12-05:**
+  missing GPS data, delayed updates, incorrect ETAs, communication
+  failures, duplicate events, unauthorized dispatch actions,
+  escalation-policy validation. Battery 15/15; measurement script
+  35/35 checks across 12 scenarios (100.0%). No migration.
 
 Acceptance criteria:
 

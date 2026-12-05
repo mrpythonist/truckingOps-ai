@@ -7,7 +7,7 @@ describe('migrations and seed data', () => {
     await closeTestResources();
   });
 
-  it('all thirty migrations are applied', async () => {
+  it('all thirty-five migrations are applied', async () => {
     const rows = await query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version`,
     );
@@ -42,6 +42,11 @@ describe('migrations and seed data', () => {
       '028',
       '029',
       '030',
+      '031',
+      '032',
+      '033',
+      '034',
+      '035',
     ]);
   });
 
@@ -113,6 +118,18 @@ describe('migrations and seed data', () => {
       'email_messages',
       'email_attachments',
       'email_sync_runs',
+      'tracking_connections',
+      'tracking_sync_runs',
+      'tracking_positions',
+      'tracking_events',
+      'load_tracking',
+      'tracking_alerts',
+      'dispatch_assignments',
+      'dispatch_assignment_events',
+      'broker_communications',
+      'driver_communication_preferences',
+      'driver_messages',
+      'message_templates',
     ];
     const rows = await query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`,
@@ -135,9 +152,10 @@ describe('migrations and seed data', () => {
       'Safety',
     ]);
     const perms = await query<{ key: string }>(`SELECT key FROM permissions`);
-    // 41 at the Phase 5 v0.6.3 close; migration 029 adds accounting:view
-    // and accounting:manage.
-    expect(perms.length).toBe(43);
+    // 47 at the Phase 6 v0.7.2 close; migration 034 adds
+    // communications:view and communications:manage. Migration 035
+    // (v0.7.4) reuses those permissions — no new permissions.
+    expect(perms.length).toBe(49);
     const agents = await query<{ key: string }>(`SELECT key FROM agents`);
     expect(agents.length).toBe(8);
     const workflows = await query<{ key: string }>(`SELECT key FROM workflows`);

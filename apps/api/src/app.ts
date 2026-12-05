@@ -19,6 +19,11 @@ import { fleetRouter } from './routes/v1/fleet';
 import { healthRouter } from './routes/v1/health';
 import { accountingRouter, qboCallbackHandler } from './routes/v1/accounting';
 import { integrationsRouter, oauthCallbackHandler } from './routes/v1/integrations';
+import { motiveCallbackHandler, trackingRouter } from './routes/v1/tracking';
+import { loadTrackingRouter } from './routes/v1/loadTracking';
+import { dispatchRouter } from './routes/v1/dispatch';
+import { brokerCommunicationRouter } from './routes/v1/brokerCommunication';
+import { driverCommunicationRouter } from './routes/v1/driverCommunication';
 import { invoicesRouter } from './routes/v1/invoices';
 import { loadIntakeRouter } from './routes/v1/loadIntake';
 import { loadsRouter } from './routes/v1/loads';
@@ -48,6 +53,7 @@ export function createApp(): Express {
   // requireAuth to every /v1/* path, so it could not live inside /v1.
   app.get('/v1/integrations/:provider/callback', oauthCallbackHandler);
   app.get('/v1/accounting/quickbooks/callback', qboCallbackHandler);
+  app.get('/v1/tracking/motive/callback', motiveCallbackHandler);
 
   const v1 = express.Router();
   v1.use(apiRateLimit);
@@ -64,6 +70,11 @@ export function createApp(): Express {
   v1.use('/agent-executions', agentExecutionsRouter);
   v1.use('/integrations', integrationsRouter);
   v1.use('/accounting', accountingRouter);
+  v1.use(trackingRouter);
+  v1.use(loadTrackingRouter);
+  v1.use(dispatchRouter);
+  v1.use(brokerCommunicationRouter);
+  v1.use(driverCommunicationRouter);
   v1.use('/load-intake', loadIntakeRouter);
   v1.use('/loads', loadsRouter);
   v1.use('/invoices', invoicesRouter);

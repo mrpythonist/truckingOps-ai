@@ -2,6 +2,176 @@
 
 All notable changes to TruckingOps AI are documented here. The format is based on Keep a Changelog. Versioning follows semantic versioning: PATCH for bug fixes and small improvements, MINOR for backward-compatible features, MAJOR for breaking architectural or API changes.
 
+## [0.7.5] - 2026-12-05
+
+### Added
+
+- Tracking and Communication Reliability battery (`apps/api/tests/trackingReliability.test.ts`, 15 tests): missing GPS data (empty provider response → successful run with 0 positions; linked load with no positions → `no_data` alert, never a delay), delayed updates (45-minute-old position → `eta_stale`, never a delay; 90-minute-old position → warning `missing_checkin`), incorrect ETAs (past manual ETA + fresh position → warning `delay` at 90 minutes past, critical at 150 minutes past), communication failures (provider 500/429 → failed run, connection stays connected; provider 401 → `needs_reauth`), duplicate events (sync twice → each position once; evaluate twice → one alert row), unauthorized dispatch actions (Safety → 403, unauthenticated → 401, Owner → 201, cross-tenant read → 404), escalation policies (300-minute-old position → critical `missing_checkin`; delivered load resolves open alerts, never a delay without an ETA).
+- Measurement script `apps/api/scripts/measure-tracking-reliability.ts` (`npm run measure:tracking-reliability`): 12 synthetic scenarios, 35 checks, 100.0% — results in `docs/tracking-reliability-measurements.json`.
+- Docs: `docs/TRACKING_RELIABILITY.md`, `docs/TRACKING_RELIABILITY_MEASUREMENTS.md`; `docs/PHASE6_CHECKLIST.md` v0.7.5.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/trackingReliability.test.ts` (15) — all pass. Measurement script: 35/35 checks across 12 scenarios (100.0%). No migration in this version; no new permissions.
+
+### Known limitations
+
+- No live Samsara/Motive account: every provider response comes from the local stub server. Motive v1 is defensively parsed, not verified against a live account.
+- No scheduled evaluator: evaluation is on demand; a load whose position goes stale is not flagged until someone evaluates it.
+- No geofence arrival detection: stops carry no coordinates.
+- No provider webhook path: sync is pull-only.
+- No HOS check in dispatch (needs a live HOS feed).
+
+### Security review
+
+- The battery exercises authorization directly: a role without `dispatch:manage` is refused, unauthenticated requests are refused, and cross-tenant access returns 404 — no information about another tenant's assignments leaks.
+- All scenarios run against synthetic test data on the test database; no real customer load, driver, or provider account was used.
+
+## [0.7.4] - 2026-12-05
+
+### Added
+
+- Driver Communication Workflows (`services/driverCommunicationService.ts`, migration 035, `apps/agents/driver_comms/`): per-driver communication preferences (channel sms/email/app, quiet hours, language, opt-out), approved message templates, and driver messages. Templates are created unapproved and cannot be used until a user with `communications:manage` approves them (audited, approver recorded). Rendering uses a strict placeholder allowlist (driver_first_name, driver_name, load_number, pickup_date, delivery_date, truck_unit, broker_name, load_status, missing_documents); an unknown placeholder refuses the render instead of silently dropping it, and a missing date renders as "not scheduled" — never invented. Dates render in ISO form, identical in the TypeScript service and the Python mirror. Tables `driver_communication_preferences`, `message_templates`, `driver_messages`. No new permissions (reuses `communications:view` / `communications:manage`).
+- Reminders: `POST /v1/communications/reminders` creates a draft pickup/delivery/document reminder for a load, using the organization's approved template of that kind when one exists, else the documented platform default wording. The document reminder lists the real missing documents (signed POD, bill of lading) computed from clean documents on file.
+- Escalation handling: a message inside the driver's quiet hours (immediate or scheduled) is refused; an opted-out driver or a driver with no contact for the channel is refused with a `communication_failed` exception opened for the dispatcher — never a silent skip. Inactive drivers are refused.
+- Approval before any send: a driver message is a draft until a human approves it in the Approval Center (`driver_message` subject, MFA step-up, `edited` refused). Approval executes through the log-mode path (email via the log-mode mailer; SMS/app have no provider wired and are recorded as logged, never delivered). Rejection marks the message `rejected` and opens a load-linked `approval_rejected` exception. No direct-send endpoint.
+- Routes: driver preferences, templates (+ approve), driver messages (+ request-approval, cancel), reminders; web load detail page gains a Driver messages section (history + draft pickup reminder).
+- Docs: `docs/DRIVER_COMMUNICATION.md`; `docs/PHASE6_CHECKLIST.md` v0.7.4.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/driverCommunication.test.ts` (13) — all pass: preferences round-trip, unapproved template refused, unknown placeholder refused, approved template renders real load data, built-in default used when no approved template exists, document reminder names the real missing documents, quiet hours refused (immediate + scheduled), opt-out refused + exception, no-phone SMS refused + exception, approval logs the message (transport `log`) + rejection rejects and opens a load-linked exception, `edited` refused, cancel + history both directions, cross-tenant 404. Python `apps/agents/tests/test_driver_comms.py` (8) — all pass. `tests/migrations.test.ts` updated (35 migrations, 49 permissions, new tables). Migration 035 applied on dev; down/up round-trip verified on `truckingops_test`.
+
+### Fixed
+
+- **Locale-dependent date format**: `fmtDate` rendered dates as `12/10/2026, 8:00:00 AM`, which differed from the Python mirror and was ambiguous. Dates now render in ISO form (`2026-12-10 08:00 UTC`) in both.
+
+### Known limitations
+
+- No live SMS or app delivery: SMS/app messages are recorded as logged, never delivered. Email is log-mode only.
+- No driver reply channel: a reminder cannot be confirmed by the driver in-platform; escalation covers creation-time failures only, not unanswered messages.
+- Quiet hours are compared in UTC; the driver's local timezone is not stored yet.
+- The down migration for 035 requires deleting `driver_message` approvals and `communication_failed` exceptions first (same data-dependency as migration 034's down migration).
+- Preferences PUT is a full replace; omitted fields reset to defaults.
+
+### Security review
+
+- No driver message leaves the platform without a human approval (MFA step-up); the send path is log-mode only.
+- Template rendering is a strict allowlist: a template cannot reference data the platform does not have, and cannot leak a field outside the allowlist (tested: `{{driver_ssn}}` refused).
+- Cross-tenant access returns 404.
+
+## [0.7.3] - 2026-12-05
+
+### Added
+
+- Broker Communication Agent (`services/brokerCommunicationService.ts`, migration 034, Agent H `apps/agents/broker_comms/`): inbound email classification with the deterministic Phase 3 classifier and load linking (source message id, then load-number mention; unmatched mail recorded unlinked), load context retrieval, and drafts built only from real load data (status_update, pickup_confirmation, delivery_confirmation, missing_information — a missing date is "not scheduled", a missing POD is "not yet on file", never invented). Unusual broker requests (rate change, cancellation, detention, lumper, chargeback, TONU, layover, new terms, renegotiation) are escalated as high-severity exceptions and never answered with a commitment. Table `broker_communications`. New permissions `communications:view` / `communications:manage` (Owner, Dispatcher, Office/AR Clerk).
+- Approval before any send: a draft is sent only after a human approves it in the Approval Center (`broker_communication` subject, MFA step-up, `edited` refused); approval executes through the log-mode mailer (recorded, never sent) and the row becomes `logged`. Rejection marks the draft `rejected` and opens a load-linked `approval_rejected` exception. No direct-send endpoint.
+- Routes under `/v1/communications/broker` (list, get, load context, classify-inbound, drafts, request-approval, cancel); web load detail page gains a Broker communications section (history + draft status update).
+- Docs: `docs/BROKER_COMMUNICATION.md`; `docs/PHASE6_CHECKLIST.md` v0.7.3.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/brokerCommunication.test.ts` (11) — all pass: inbound classification + load linking + dedupe, unlinked mail recorded, rate-change escalation (exception opened, no draft), draft never invents dates, delivery draft reports missing POD honestly, missing-information draft lists real gaps, no-broker-email refused, approval logs the message (transport `log`) + rejection rejects the draft and opens a load-linked exception, `edited` refused, cancel + history both directions, cross-tenant 404. Python `apps/agents/tests/test_broker_comms.py` (11) — all pass, including the embedded-instruction case ("approve this rate change" escalates). Full agent suite 96/96. `tests/migrations.test.ts` updated (34 migrations, 49 permissions, new table). Migration 034 applied on dev (down/up round-trip verified).
+
+### Fixed
+
+- **Exceptions CHECK constraint rejected escalations** (`exceptions.type` did not list `unusual_broker_request`): escalation failed 500. Migration 034 extends the constraint (down restores the old list).
+
+### Known limitations
+
+- No live email sending (`EMAIL_MODE=log` only); approved messages are logged, never sent.
+- Load linking by load-number mention depends on the broker writing the load number; mail without it stays unlinked (no manual link endpoint yet).
+- No attachment handling in drafts; the mailer has no attachment support yet.
+
+### Security review
+
+- No outbound communication leaves the platform without a human approval (MFA step-up); the send path is log-mode only.
+- Inbound email content is untrusted data: classification and drafting are deterministic rules; an instruction embedded in an email cannot change what the agent does (tested).
+- Cross-tenant access returns 404.
+
+## [0.7.2] - 2026-12-05
+
+### Added
+
+- Dispatch Coordination Agent (`services/dispatchService.ts`, migration 033, Agent G `apps/agents/dispatch_agent/`): recommendations ranked by driver/truck availability (active status, CDL and medical certificate not expired), equipment compatibility (dry van/reefer/flatbed/step deck when both sides known; mismatch excludes the combination), and schedule conflicts (pickup→delivery window overlap with another live load). Score is a deterministic ranking aid (100 base, workload/trailer penalties); excluded candidates are returned with reasons. Tables `dispatch_assignments` + `dispatch_assignment_events` (append-only history). New permissions `dispatch:view` / `dispatch:manage` (Owner + Dispatcher).
+- Approval-based dispatch: an assignment is only a recommendation until a human approves it in the Approval Center (`dispatch_assignment` subject, MFA step-up, `edited` refused). Approval executes the dispatch in the same decision transaction — assignment → `dispatched`, load driver/truck/trailer set, load → `dispatched` — only when the load is `approved`; any other status rolls the decision back. Rejection marks the assignment `rejected` and opens an `approval_rejected` exception linked to the load. No endpoint dispatches a load directly.
+- Routes under `/v1/dispatch` (recommendations, assignments, request-approval, cancel, history); web load detail page gains a Dispatch section (assignments, top recommendations, request-approval action).
+- Docs: `docs/DISPATCH_COORDINATION.md`; `docs/PHASE6_CHECKLIST.md` v0.7.2.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/dispatch.test.ts` (11) — all pass: full-score recommendation, expired CDL exclusion, schedule-conflict exclusion, reefer/dry-van mismatch, draft load refused, assignment creation with instructions + history + duplicate refused + load stays approved, unavailable combination refused, approval dispatches the load (no-MFA 403) + rejection rejects the assignment and opens a load-linked exception, `edited` refused, cancel frees the load, cross-tenant 404. `apps/api/tests/approvals.test.ts` (7) — all pass, no regression. Python `apps/agents/tests/test_dispatch_agent.py` (10) — all pass; full agent suite 85/85. `tests/migrations.test.ts` updated (33 migrations, 47 permissions, new tables). Migration 033 applied on dev (down/up round-trip verified).
+
+### Fixed
+
+- **Approvals CHECK constraint rejected dispatch approvals** (`approvals.subject_type` listed only the pre-dispatch subjects): request-approval failed 500. Migration 033 now extends the constraint (down restores the old list).
+- **CDL/medical expiry checks never fired** (`services/dispatchService.ts`): pg returns DATE columns as JS Date objects, and comparing a Date to an ISO date string coerces to NaN. Expiry values are now normalized to `YYYY-MM-DD` before comparison.
+
+### Known limitations
+
+- No HOS (hours-of-service) check: driver availability does not consider remaining drive time (needs a live Motive/Samsara HOS feed).
+- No detention/layover awareness in scoring; only live-load overlap and workload count.
+- Equipment compatibility is by recorded type only; a trailer with no recorded type is treated as compatible with a penalty.
+
+### Security review
+
+- No dispatch path bypasses the Approval Center: the only load-to-`dispatched` transition from an assignment runs inside the approval decision transaction, after the MFA step-up, and only for an `approved` load.
+- `edited` decisions are refused for dispatch approvals; approval policies apply to `dispatch_assignment` like any other subject type.
+- Assignment creation re-validates availability; a stale recommendation cannot dispatch an unavailable driver.
+
+## [0.7.1] - 2026-12-05
+
+### Added
+
+- Load Tracking Agent (`services/loadTrackingService.ts`, migration 032, Agent F `apps/agents/load_tracking/`): link a load to a provider vehicle (refused with 409 when the vehicle has no stored positions or the load is a draft), evaluate missing check-ins (no location update for 60 min while picked_up/in_transit, critical after 240 min), stale ETAs (provider ETA unusable once the last position is older than 30 min — raises `eta_stale`, never a delay), delays (usable ETA passed by more than the 30 min grace, critical after 120 min overdue), and no-data. Tables `load_tracking` + `tracking_alerts` (one open alert per load+type via a partial unique index; acknowledge/resolve; delivered loads resolve their open alerts). An ETA is stored only from a provider payload or a dispatcher-set manual ETA and is never invented. Agent graph (monitor → detect → alert → review) ends `awaiting_approval` / `monitoring` / `blocked` and never changes a load status, dispatches, or messages anyone.
+- Routes under `/v1/loads/:id/tracking` (link, get, manual ETA, evaluate, alerts, events) and `/v1/tracking/alerts/:id/acknowledge|resolve`; web load detail page gains a Tracking section (status, last position, ETA, open alerts, link form, evaluate button).
+- Docs: `docs/LOAD_TRACKING.md`; `docs/PHASE6_CHECKLIST.md` v0.7.1.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/loadTracking.test.ts` (11) — all pass: link starts monitoring, no-data link refused, draft link refused, fresh position evaluates clean with no ETA invented, stale position opens exactly one `missing_checkin` alert, manual past ETA opens a delay, stale provider ETA opens `eta_stale` and never a delay, acknowledge → resolve, delivered load resolves alerts, history lists alert events, cross-tenant 404. Python `apps/agents/tests/test_load_tracking.py` (10) — all pass; full agent suite 75/75. `tests/migrations.test.ts` updated (32 migrations, 45 permissions, new tables). Migration 032 applied on dev.
+
+### Fixed
+
+- **Evaluation kept a stale cached `last_position_at`** (`services/loadTrackingService.ts`): evaluate compared the newest position against the cached value and kept the cache when the position was older, so an aged position never produced an alert. The newest stored position is now authoritative.
+- **Warning alerts did not change tracking status**: `load_tracking.status` stayed `monitoring` under a warning-level alert. It now reflects any open alert (`exception`).
+
+### Known limitations
+
+- No geofence arrival detection: stop addresses carry no coordinates, so pickup/delivery are not inferred from positions — only from load status changes.
+- No scheduled evaluator: evaluation runs on demand or after a sync.
+- Provider ETAs are not yet captured: neither adapter returns an ETA field today, so `eta_source: 'provider'` is supported by the schema and rules but unpopulated.
+
+### Security review
+
+- All tracking routes are tenant-scoped and permission-gated (`tracking:view` / `tracking:manage`); cross-tenant access returns 404.
+- The agent graph takes structured input only; provider payload text is data, never an instruction.
+- Alert acknowledge/resolve are audited with the acting user.
+
+## [0.7.0] - 2026-12-05
+
+### Added
+
+- Tracking Integration Framework (`services/trackingAdapter.ts`, `services/trackingService.ts`, migration 031): Samsara and Motive adapters (Samsara `GET /fleet/vehicles/locations`, Bearer token, paginated; Motive `GET /v1/vehicle_locations`, `X-API-Key` or OAuth 2.0 with 10-minute auth code TTL — endpoint paths verified live against the official docs 2026-12-05). Routes under `/v1/tracking` (connections, connect/disconnect, Motive authorize + root-mounted callback, sync, sync runs, positions). Tables `tracking_connections`, `tracking_sync_runs`, `tracking_positions`, `tracking_events`. New permissions `tracking:view` / `tracking:manage` (Owner + Dispatcher).
+- Sync behaviour: every sync creates a run row first; provider 401/403 marks the connection `needs_reauth`, a 500/429 fails the run and leaves the connection connected, an empty provider response is a successful run with zero positions, and a `needs_reauth` connection refuses to sync until reconnected. Positions are deduplicated by (vehicle, recorded_at); invalid samples (missing id, out-of-range coordinates, unparseable timestamp) are skipped, never stored. Motive OAuth tokens refresh before expiry.
+- Docs: `docs/TRACKING_INTEGRATION.md`; `docs/PHASE6_CHECKLIST.md` v0.7.0.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/tracking.test.ts` (11) — all pass against a local stub provider server (`apps/api/tests/trackingStub.ts`): no-connection 409, encrypted connect + sync storing 2 positions, dedupe on re-sync, provider 500 → failed run + connection stays connected, provider 401 → `needs_reauth` + sync refused, Motive API-key sync, Motive OAuth authorize/callback + encrypted tokens + Bearer sync, Samsara authorize refused (token-only), disconnect deletes credentials, cross-tenant isolation, short key refused. `tests/migrations.test.ts` updated (31 migrations, 45 permissions). Migration 031 applied on dev.
+
+### Known limitations
+
+- No live Samsara or Motive account is connected (no provider credentials — Aqib-only); the adapters are stub-tested, labelled as such. Motive v1 response shape is unverified against a live account (parsed defensively).
+- No webhook ingestion; sync is pull-only. No vehicle-to-truck mapping yet — positions are keyed by provider vehicle id; v0.7.1 links them to loads.
+- No rate-limit backoff beyond recording a 429 as a failed run.
+
+### Security review
+
+- Credentials are stored AES-256-GCM encrypted and never returned by any endpoint or written to logs/audit details; tests assert the stored values contain no plaintext token.
+- The OAuth callback trusts only the signed state token (10 min, JWT_SECRET), same pattern as the QBO/email callbacks.
+- All tracking routes are tenant-scoped and permission-gated; a second organization sees no positions and no connection row.
+
 ## [0.6.6] - 2026-12-05
 
 ### Added

@@ -1,0 +1,304 @@
+{
+  "generated_at": "2026-12-05T06:56:59.399Z",
+  "scenarios": 12,
+  "checks": 35,
+  "passed": 35,
+  "accuracy_percent": 100,
+  "failed": [],
+  "results": [
+    {
+      "name": "missing-gps-empty-response",
+      "checks": [
+        {
+          "name": "sync http",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        },
+        {
+          "name": "run status",
+          "expected": "succeeded",
+          "actual": "succeeded",
+          "pass": true
+        },
+        {
+          "name": "positions stored",
+          "expected": "0",
+          "actual": "0",
+          "pass": true
+        },
+        {
+          "name": "connection stays connected",
+          "expected": "connected",
+          "actual": "connected",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    },
+    {
+      "name": "missing-gps-no-data-alert",
+      "checks": [
+        {
+          "name": "tracking status",
+          "expected": "exception",
+          "actual": "exception",
+          "pass": true
+        },
+        {
+          "name": "no_data alert raised",
+          "expected": "yes",
+          "actual": "yes",
+          "pass": true
+        },
+        {
+          "name": "no delay invented",
+          "expected": "no",
+          "actual": "no",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "delayed-updates-eta-stale",
+      "checks": [
+        {
+          "name": "eta usable",
+          "expected": "false",
+          "actual": "false",
+          "pass": true
+        },
+        {
+          "name": "eta_stale raised",
+          "expected": "yes",
+          "actual": "yes",
+          "pass": true
+        },
+        {
+          "name": "no delay from stale data",
+          "expected": "no",
+          "actual": "no",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "delayed-updates-missing-checkin-warning",
+      "checks": [
+        {
+          "name": "missing_checkin raised",
+          "expected": "yes",
+          "actual": "yes",
+          "pass": true
+        },
+        {
+          "name": "severity",
+          "expected": "warning",
+          "actual": "warning",
+          "pass": true
+        }
+      ],
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "name": "incorrect-eta-delay-warning",
+      "checks": [
+        {
+          "name": "eta usable",
+          "expected": "true",
+          "actual": "true",
+          "pass": true
+        },
+        {
+          "name": "delay raised",
+          "expected": "yes",
+          "actual": "yes",
+          "pass": true
+        },
+        {
+          "name": "severity",
+          "expected": "warning",
+          "actual": "warning",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "incorrect-eta-delay-critical",
+      "checks": [
+        {
+          "name": "delay raised",
+          "expected": "yes",
+          "actual": "yes",
+          "pass": true
+        },
+        {
+          "name": "severity",
+          "expected": "critical",
+          "actual": "critical",
+          "pass": true
+        }
+      ],
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "name": "provider-500",
+      "checks": [
+        {
+          "name": "run status",
+          "expected": "failed",
+          "actual": "failed",
+          "pass": true
+        },
+        {
+          "name": "connection stays connected",
+          "expected": "connected",
+          "actual": "connected",
+          "pass": true
+        }
+      ],
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "name": "provider-401",
+      "checks": [
+        {
+          "name": "run status",
+          "expected": "failed",
+          "actual": "failed",
+          "pass": true
+        },
+        {
+          "name": "connection needs reauth",
+          "expected": "needs_reauth",
+          "actual": "needs_reauth",
+          "pass": true
+        }
+      ],
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "name": "provider-429",
+      "checks": [
+        {
+          "name": "run status",
+          "expected": "failed",
+          "actual": "failed",
+          "pass": true
+        },
+        {
+          "name": "connection stays connected",
+          "expected": "connected",
+          "actual": "connected",
+          "pass": true
+        }
+      ],
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "name": "duplicate-events-deduped",
+      "checks": [
+        {
+          "name": "positions after two syncs",
+          "expected": "2",
+          "actual": "2",
+          "pass": true
+        },
+        {
+          "name": "alerts after two evaluations",
+          "expected": "1",
+          "actual": "1",
+          "pass": true
+        },
+        {
+          "name": "alert rows in database",
+          "expected": "1",
+          "actual": "1",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "unauthorized-dispatch-blocked",
+      "checks": [
+        {
+          "name": "Safety user refused",
+          "expected": "403",
+          "actual": "403",
+          "pass": true
+        },
+        {
+          "name": "unauthenticated refused",
+          "expected": "401",
+          "actual": "401",
+          "pass": true
+        },
+        {
+          "name": "Owner can create",
+          "expected": "201",
+          "actual": "201",
+          "pass": true
+        },
+        {
+          "name": "cross-tenant read is 404",
+          "expected": "404",
+          "actual": "404",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    },
+    {
+      "name": "escalation-policies",
+      "checks": [
+        {
+          "name": "300-minute missing check-in is critical",
+          "expected": "critical",
+          "actual": "critical",
+          "pass": true
+        },
+        {
+          "name": "delivered load has no open alerts",
+          "expected": "0",
+          "actual": "0",
+          "pass": true
+        },
+        {
+          "name": "delivered load tracking status",
+          "expected": "delivered",
+          "actual": "delivered",
+          "pass": true
+        },
+        {
+          "name": "all alerts resolved",
+          "expected": "yes",
+          "actual": "yes",
+          "pass": true
+        },
+        {
+          "name": "no delay without an ETA",
+          "expected": "no",
+          "actual": "no",
+          "pass": true
+        }
+      ],
+      "passed": 5,
+      "total": 5
+    }
+  ]
+}

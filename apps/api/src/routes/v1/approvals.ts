@@ -10,6 +10,15 @@ import { validateBody } from '../../middleware/validate';
 import { audit } from '../../services/auditService';
 import { createNotification } from '../../services/notificationService';
 import {
+  executeBrokerCommunication,
+  markCommunicationRejected,
+} from '../../services/brokerCommunicationService';
+import {
+  executeDriverMessage,
+  markDriverMessageRejected,
+} from '../../services/driverCommunicationService';
+import { applyDispatchApproval, applyDispatchRejection } from '../../services/dispatchService';
+import {
   executeSubmission,
   markSubmissionRejected,
   type ExecutionOutcome,
@@ -96,6 +105,8 @@ const SUBJECT_TYPES = [
   'broker_communication',
   'invoice_submission',
   'load_change',
+  'dispatch_assignment',
+  'driver_message',
 ] as const;
 
 interface ApprovalRow {
@@ -208,6 +219,36 @@ approvalsRouter.get(
       documents = await query<Record<string, unknown>>(
         `SELECT id, type, original_filename, mime_type, size_bytes, malware_scan_status, created_at
        FROM documents WHERE load_id = $1 AND organization_id = $2 AND deleted_at IS NULL ORDER BY created_at`,
+        [approval.subject_id, req.user!.organization_id],
+      );
+    } else if (approval.subject_type === 'dispatch_assignment') {
+      subject = await queryOne<Record<string, unknown>>(
+        `SELECT a.id, a.load_id, a.driver_id, a.truck_id, a.trailer_id, a.status,
+                a.score, a.instructions, a.created_at,
+                l.load_number, l.status AS load_status
+         FROM dispatch_assignments a
+         JOIN loads l ON l.id = a.load_id
+         WHERE a.id = $1 AND a.organization_id = $2`,
+        [approval.subject_id, req.user!.organization_id],
+      );
+    } else if (approval.subject_type === 'broker_communication') {
+      subject = await queryOne<Record<string, unknown>>(
+        `SELECT c.id, c.load_id, c.direction, c.kind, c.subject, c.status,
+                c.recipient, c.created_at, l.load_number
+         FROM broker_communications c
+         LEFT JOIN loads l ON l.id = c.load_id
+         WHERE c.id = $1 AND c.organization_id = $2`,
+        [approval.subject_id, req.user!.organization_id],
+      );
+    } else if (approval.subject_type === 'driver_message') {
+      subject = await queryOne<Record<string, unknown>>(
+        `SELECT m.id, m.driver_id, m.load_id, m.kind, m.channel, m.subject,
+                m.status, m.created_at, l.load_number,
+                d.first_name || ' ' || d.last_name AS driver_name
+         FROM driver_messages m
+         LEFT JOIN loads l ON l.id = m.load_id
+         LEFT JOIN drivers d ON d.id = m.driver_id
+         WHERE m.id = $1 AND m.organization_id = $2`,
         [approval.subject_id, req.user!.organization_id],
       );
     } else if (
@@ -436,6 +477,27 @@ approvalsRouter.post(
         'Invoice approvals do not support edits: approve the draft, reject it, or return it to draft for changes.',
       );
     }
+    // Dispatch approvals do not support edits either: an edit stored
+    // on the approval would never reach the assignment or the load.
+    if (body.decision === 'edited' && approval.subject_type === 'dispatch_assignment') {
+      throw validationError(
+        'Dispatch approvals do not support edits: approve the assignment, reject it, or cancel it and create a new one.',
+      );
+    }
+    // Broker communication approvals do not support edits either: an
+    // edit stored on the approval would never reach the draft.
+    if (body.decision === 'edited' && approval.subject_type === 'broker_communication') {
+      throw validationError(
+        'Broker communication approvals do not support edits: approve the draft, reject it, or cancel it and draft a new one.',
+      );
+    }
+    // Driver message approvals do not support edits either: an edit
+    // stored on the approval would never reach the message.
+    if (body.decision === 'edited' && approval.subject_type === 'driver_message') {
+      throw validationError(
+        'Driver message approvals do not support edits: approve the message, reject it, or cancel it and create a new one.',
+      );
+    }
     const result = await withTransaction(async (client) => {
       const decided = await client.query(
         `UPDATE approvals SET status = $1, decided_by = $2, decision = $3,
@@ -477,6 +539,12 @@ approvalsRouter.post(
              WHERE id = $2 AND organization_id = $3 AND status IN ('draft', 'pending_approval')`,
             [req.user!.id, approval.subject_id, orgId],
           );
+        } else if (approval.subject_type === 'dispatch_assignment') {
+          // Approval IS the dispatch authorization: the assignment and
+          // the load move together in this transaction. A load that is
+          // not 'approved' rolls the whole decision back (see
+          // dispatchService.applyDispatchApproval).
+          await applyDispatchApproval(client, orgId, req.user!.id, approval.subject_id);
         }
         // invoice_submission: the invoice is already approved; the
         // submission itself executes after this transaction commits
@@ -486,7 +554,31 @@ approvalsRouter.post(
         const loadId =
           approval.subject_type === 'load_draft' || approval.subject_type === 'load_change'
             ? approval.subject_id
-            : null;
+            : approval.subject_type === 'dispatch_assignment'
+              ? ((
+                  await client.query<{ load_id: string }>(
+                    `SELECT load_id FROM dispatch_assignments WHERE id = $1 AND organization_id = $2`,
+                    [approval.subject_id, orgId],
+                  )
+                ).rows[0]?.load_id ?? null)
+              : approval.subject_type === 'broker_communication'
+                ? ((
+                    await client.query<{ load_id: string | null }>(
+                      `SELECT load_id FROM broker_communications WHERE id = $1 AND organization_id = $2`,
+                      [approval.subject_id, orgId],
+                    )
+                  ).rows[0]?.load_id ?? null)
+                : approval.subject_type === 'driver_message'
+                  ? ((
+                      await client.query<{ load_id: string | null }>(
+                        `SELECT load_id FROM driver_messages WHERE id = $1 AND organization_id = $2`,
+                        [approval.subject_id, orgId],
+                      )
+                    ).rows[0]?.load_id ?? null)
+                  : null;
+        if (approval.subject_type === 'dispatch_assignment') {
+          await applyDispatchRejection(client, orgId, req.user!.id, approval.subject_id);
+        }
         const invoiceId =
           approval.subject_type === 'invoice_draft' ||
           approval.subject_type === 'invoice_submission'
@@ -542,6 +634,66 @@ approvalsRouter.post(
     // transaction; a failure is recorded on the submission (failed,
     // retriable) and reported here, not hidden.
     let submissionExecution: (ExecutionOutcome & { submission_id: string }) | null = null;
+    let communicationExecution: {
+      communication_id: string;
+      status: string;
+      recipient: string | null;
+      transport: string;
+      error?: string;
+    } | null = null;
+    if (approval.subject_type === 'broker_communication') {
+      const communicationId = (approval.payload as Record<string, unknown> | null)
+        ?.communication_id as string | undefined;
+      if (communicationId) {
+        if (body.decision === 'approved') {
+          try {
+            const outcome = await executeBrokerCommunication(orgId, req.user!.id, communicationId);
+            communicationExecution = { communication_id: communicationId, ...outcome };
+          } catch (err) {
+            communicationExecution = {
+              communication_id: communicationId,
+              status: 'failed',
+              recipient: null,
+              transport: 'log',
+              error: err instanceof Error ? err.message : 'Unknown communication error',
+            };
+          }
+        } else if (body.decision === 'rejected') {
+          await markCommunicationRejected(orgId, req.user!.id, communicationId);
+        }
+      }
+    }
+    let driverMessageExecution: {
+      message_id: string;
+      status: string;
+      recipient: string;
+      transport: string;
+      channel: string;
+      error?: string;
+    } | null = null;
+    if (approval.subject_type === 'driver_message') {
+      const messageId = (approval.payload as Record<string, unknown> | null)?.message_id as
+        string | undefined;
+      if (messageId) {
+        if (body.decision === 'approved') {
+          try {
+            const outcome = await executeDriverMessage(orgId, req.user!.id, messageId);
+            driverMessageExecution = { message_id: messageId, ...outcome };
+          } catch (err) {
+            driverMessageExecution = {
+              message_id: messageId,
+              status: 'failed',
+              recipient: '',
+              transport: 'log',
+              channel: '',
+              error: err instanceof Error ? err.message : 'Unknown message error',
+            };
+          }
+        } else if (body.decision === 'rejected') {
+          await markDriverMessageRejected(orgId, req.user!.id, messageId);
+        }
+      }
+    }
     if (approval.subject_type === 'invoice_submission') {
       const submissionId = (approval.payload as Record<string, unknown> | null)?.submission_id as
         string | undefined;
@@ -579,7 +731,11 @@ approvalsRouter.post(
       data:
         submissionExecution || approval.subject_type === 'invoice_submission'
           ? { ...result, submission_execution: submissionExecution }
-          : result,
+          : communicationExecution || approval.subject_type === 'broker_communication'
+            ? { ...result, communication_execution: communicationExecution }
+            : driverMessageExecution || approval.subject_type === 'driver_message'
+              ? { ...result, driver_message_execution: driverMessageExecution }
+              : result,
     });
   },
 );

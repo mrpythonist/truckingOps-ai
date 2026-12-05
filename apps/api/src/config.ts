@@ -53,6 +53,19 @@ const configSchema = z.object({
   QBO_AUTH_URL: z.string().default('https://appcenter.intuit.com/connect/oauth2'),
   QBO_TOKEN_URL: z.string().default('https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer'),
   QBO_API_BASE_URL: z.string().default('https://sandbox-quickbooks.api.intuit.com'),
+  // Tracking providers (v0.7.0). All optional: with no credentials
+  // stored the connect/sync paths refuse honestly and no live Samsara
+  // or Motive account is connected. Base URLs are overridable so tests
+  // can point the adapters at a local stub server. Samsara uses an API
+  // token (Bearer); Motive uses a company API key (X-API-Key) or OAuth
+  // 2.0 (client id/secret, auth code TTL 10 minutes).
+  SAMSARA_API_BASE_URL: z.string().default('https://api.samsara.com'),
+  MOTIVE_API_BASE_URL: z.string().default('https://api.gomotive.com'),
+  MOTIVE_CLIENT_ID: z.string().optional(),
+  MOTIVE_CLIENT_SECRET: z.string().optional(),
+  MOTIVE_AUTH_URL: z.string().default('https://api.gomotive.com/oauth/authorize'),
+  MOTIVE_TOKEN_URL: z.string().default('https://api.gomotive.com/oauth/token'),
+  MOTIVE_REDIRECT_URI: z.string().default('http://localhost:3001/v1/tracking/motive/callback'),
 });
 
 export type Config = z.infer<typeof configSchema>;

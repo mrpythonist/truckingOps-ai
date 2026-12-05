@@ -1,0 +1,9 @@
+PROOF OF DELIVERY (SYNTHETIC TEST FIXTURE)
+BOL Number: BOL-77881
+Load Number: RC-12345
+Delivered on: 2026-12-12 at 14:00
+Delivered to: Atlanta Retail Group, Atlanta, GA
+Received by: J. Martinez
+Receiver Signature: J. Martinez
+Condition: Good, no damage noted
+Pieces received: 22

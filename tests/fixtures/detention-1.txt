@@ -1,0 +1,6 @@
+DETENTION APPROVAL (SYNTHETIC TEST FIXTURE)
+Detention Pay: $150.00
+Waiting Time: 3 hours
+Load Number: RC-12345
+Approved by: ACME Freight Brokers LLC
+Date: 2026-12-12

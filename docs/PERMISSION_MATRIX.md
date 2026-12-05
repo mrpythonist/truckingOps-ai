@@ -2,9 +2,10 @@
 
 Enforced by the API on every request: permission keys are checked, not
 role names. The matrix is seeded by migration `001_platform.sql` (plus
-`012_phase2_permissions.sql` for the Phase 2 keys) and this document is
-the human-readable record. If the seed and this document disagree, the
-seed wins and this document must be updated in the same change.
+`012_phase2_permissions.sql` for the Phase 2 keys and
+`020_document_infrastructure.sql` for the Phase 4 document keys) and this
+document is the human-readable record. If the seed and this document
+disagree, the seed wins and this document must be updated in the same change.
 
 Trailers are covered by `trucks:view` / `trucks:manage` and customers by
 `brokers:view` / `brokers:manage` (the 001 seed descriptions say so);
@@ -34,7 +35,7 @@ there are no separate trailer or customer permission keys.
 | payments:record      |  yes  |     no     |       yes       |   no   |       no       |
 | drivers:view         |  yes  |    yes     |       no        |  yes   |       no       |
 | drivers:manage       |  yes  |     no     |       no        |   no   |       no       |
-| fleets:view          |  yes  |    yes     |       no        |   yes   |       no       |
+| fleets:view          |  yes  |    yes     |       no        |  yes   |       no       |
 | fleets:manage        |  yes  |     no     |       no        |   no   |       no       |
 | trucks:view          |  yes  |    yes     |       no        |  yes   |       no       |
 | trucks:manage        |  yes  |     no     |       no        |   no   |       no       |
@@ -44,9 +45,11 @@ there are no separate trailer or customer permission keys.
 | workflows:manage     |  yes  |     no     |       no        |   no   |       no       |
 | approvals:configure  |  yes  |     no     |       no        |   no   |       no       |
 | exceptions:view      |  yes  |    yes     |       yes       |  yes   |       no       |
-| exceptions:manage   |  yes  |    yes     |       yes       |   no   |       no       |
+| exceptions:manage    |  yes  |    yes     |       yes       |   no   |       no       |
 | documents:view       |  yes  |    yes     |       yes       |  yes   |       no       |
 | documents:upload     |  yes  |    yes     |       yes       |   no   |       no       |
+| documents:process    |  yes  |    yes     |       yes       |   no   |       no       |
+| documents:delete     |  yes  |     no     |       no        |   no   |       no       |
 | integrations:manage  |  yes  |     no     |       no        |   no   |       no       |
 | agents:view          |  yes  |    yes     |       yes       |  yes   |       no       |
 | agents:configure     |  yes  |     no     |       no        |   no   |       no       |

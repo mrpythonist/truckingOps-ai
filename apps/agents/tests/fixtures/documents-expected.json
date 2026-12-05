@@ -1,0 +1,363 @@
+{
+  "bol-1": {
+    "type": "bol",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "bol_number": "BOL-77881",
+      "shipper_name": "Dallas Warehouse Co",
+      "consignee_name": "Atlanta Retail Group",
+      "load_number": "RC-12345",
+      "pickup_city": "Dallas",
+      "pickup_state": "TX",
+      "pickup_date": "2026-12-10",
+      "delivery_city": "Atlanta",
+      "delivery_state": "GA",
+      "delivery_date": "2026-12-12",
+      "commodity": "Paper products",
+      "weight_lbs": 42000,
+      "pieces": 22,
+      "trailer_number": "TRL-104",
+      "seal_number": "S-99213",
+      "freight_charges_cents": 260000,
+      "shipper_signature_present": false
+    }
+  },
+  "pod-1": {
+    "type": "pod",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "bol_number": "BOL-77881",
+      "load_number": "RC-12345",
+      "delivery_city": "Atlanta",
+      "delivery_state": "GA",
+      "delivery_date": "2026-12-12",
+      "delivery_time": "14:00",
+      "receiver_name": "J. Martinez",
+      "signature_present": true,
+      "condition": "Good, no damage noted",
+      "pieces_received": 22
+    }
+  },
+  "invoice-1": {
+    "type": "invoice",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "invoice_number": "INV-2026-441",
+      "invoice_date": "2026-12-13",
+      "bill_to": "ACME Freight Brokers LLC",
+      "load_number": "RC-12345",
+      "amount_due_cents": 260000,
+      "line_haul_cents": 245000,
+      "fuel_surcharge_cents": 15000,
+      "payment_terms_days": 30,
+      "remit_to": "TruckingOps Carrier LLC"
+    }
+  },
+  "lumper-1": {
+    "type": "lumper_receipt",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "receipt_number": "LMP-5521",
+      "load_number": "RC-12345",
+      "amount_cents": 8500,
+      "date": "2026-12-12",
+      "location": "Atlanta Retail Group",
+      "paid_by": "Driver (cash)"
+    }
+  },
+  "scale-1": {
+    "type": "scale_ticket",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "ticket_number": null,
+      "gross_weight_lbs": 78000,
+      "tare_weight_lbs": 36000,
+      "net_weight_lbs": 42000,
+      "load_number": "RC-12345",
+      "date": "2026-12-10",
+      "weighmaster": "R. Cole",
+      "location": "Dallas Weigh Station #4"
+    }
+  },
+  "detention-1": {
+    "type": "detention_approval",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "load_number": "RC-12345",
+      "amount_cents": 15000,
+      "waiting_hours": 3,
+      "approved_by": "ACME Freight Brokers LLC",
+      "date": "2026-12-12"
+    }
+  },
+  "unknown-1": {
+    "type": "unknown",
+    "min_confidence": 0.5
+  },
+  "bol-signed-pod": {
+    "type": "bol",
+    "min_confidence": 0.5,
+    "secondary": [
+      "pod"
+    ],
+    "expected_outcome": "needs_review",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "bol_number": "BOL-77882",
+      "shipper_name": "Dallas Warehouse Co",
+      "consignee_name": "Atlanta Retail Group",
+      "load_number": "RC-12345",
+      "pickup_city": null,
+      "pickup_state": null,
+      "pickup_date": null,
+      "delivery_city": null,
+      "delivery_state": null,
+      "delivery_date": null,
+      "commodity": "Auto parts",
+      "weight_lbs": 38000,
+      "pieces": 18,
+      "trailer_number": null,
+      "seal_number": "S-99214",
+      "freight_charges_cents": null,
+      "shipper_signature_present": false
+    }
+  },
+  "bol-partial": {
+    "type": "bol",
+    "min_confidence": 0.5,
+    "expected_outcome": "needs_review",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "bol_number": "BOL-77884",
+      "shipper_name": "Dallas Warehouse Co",
+      "consignee_name": "Atlanta Retail Group",
+      "load_number": "RC-12345",
+      "pickup_city": null,
+      "pickup_state": null,
+      "pickup_date": null,
+      "delivery_city": null,
+      "delivery_state": null,
+      "delivery_date": null,
+      "commodity": "Paper products",
+      "weight_lbs": 42000,
+      "pieces": 22,
+      "trailer_number": "TRL-104",
+      "seal_number": "S-99216",
+      "freight_charges_cents": 260000,
+      "shipper_signature_present": false
+    }
+  },
+  "bol-multipage": {
+    "type": "bol",
+    "min_confidence": 0.5,
+    "expected_outcome": "needs_review",
+    "expected_pages": 2,
+    "expected_extraction": {
+      "bol_number": "BOL-77883",
+      "shipper_name": "Dallas Warehouse Co",
+      "consignee_name": "Atlanta Retail Group",
+      "load_number": "RC-12345",
+      "pickup_city": null,
+      "pickup_state": null,
+      "pickup_date": null,
+      "delivery_city": null,
+      "delivery_state": null,
+      "delivery_date": null,
+      "commodity": "Paper products",
+      "weight_lbs": 42000,
+      "pieces": 22,
+      "trailer_number": "TRL-104",
+      "seal_number": "S-99215",
+      "freight_charges_cents": 260000,
+      "shipper_signature_present": false
+    }
+  },
+  "receipt-nontucking": {
+    "type": "unknown",
+    "min_confidence": 0.5
+  },
+  "invoice-wrong-total": {
+    "type": "invoice",
+    "min_confidence": 0.5,
+    "expected_outcome": "needs_review",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "invoice_number": "INV-2026-442",
+      "invoice_date": "2026-12-13",
+      "bill_to": "ACME Freight Brokers LLC",
+      "load_number": "RC-12345",
+      "amount_due_cents": 270000,
+      "line_haul_cents": 245000,
+      "fuel_surcharge_cents": 15000,
+      "payment_terms_days": 30,
+      "remit_to": "TruckingOps Carrier LLC"
+    }
+  },
+  "scale-mismatch": {
+    "type": "scale_ticket",
+    "min_confidence": 0.5,
+    "expected_outcome": "needs_review",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "ticket_number": null,
+      "gross_weight_lbs": 78000,
+      "tare_weight_lbs": 36000,
+      "net_weight_lbs": 43000,
+      "load_number": "RC-12345",
+      "date": "2026-12-10",
+      "weighmaster": "R. Cole",
+      "location": "Dallas Weigh Station #4"
+    }
+  },
+  "pod-unsigned": {
+    "type": "pod",
+    "min_confidence": 0.5,
+    "expected_outcome": "needs_review",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "bol_number": "BOL-77885",
+      "load_number": "RC-12345",
+      "delivery_city": "Atlanta",
+      "delivery_state": "GA",
+      "delivery_date": "2026-12-12",
+      "delivery_time": "14:00",
+      "receiver_name": null,
+      "signature_present": false,
+      "condition": "Good, no damage noted",
+      "pieces_received": 22
+    }
+  },
+  "bol-3page": {
+    "type": "bol",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 3,
+    "expected_extraction": {
+      "bol_number": "BOL-77886",
+      "shipper_name": "Dallas Warehouse Co",
+      "consignee_name": "Atlanta Retail Group",
+      "load_number": "RC-12345",
+      "pickup_city": "Dallas",
+      "pickup_state": "TX",
+      "pickup_date": "2026-12-10",
+      "delivery_city": "Atlanta",
+      "delivery_state": "GA",
+      "delivery_date": "2026-12-12",
+      "commodity": "Paper products",
+      "weight_lbs": 42000,
+      "pieces": 22,
+      "trailer_number": "TRL-104",
+      "seal_number": "S-99217",
+      "freight_charges_cents": 260000,
+      "shipper_signature_present": false
+    }
+  },
+  "pod-image": {
+    "type": "pod",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "bol_number": "BOL-77881",
+      "load_number": "RC-12345",
+      "delivery_city": "Atlanta",
+      "delivery_state": "GA",
+      "delivery_date": "2026-12-12",
+      "delivery_time": "14:00",
+      "receiver_name": "J. Martinez",
+      "signature_present": true,
+      "condition": "Good, no damage noted",
+      "pieces_received": 22
+    }
+  },
+  "pod-lowres": {
+    "type": "pod",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "bol_number": "BOL-77881",
+      "load_number": "RC-12345",
+      "delivery_city": "Atlanta",
+      "delivery_state": "GA",
+      "delivery_date": "2026-12-12",
+      "delivery_time": "14:00",
+      "receiver_name": "J. Martinez",
+      "signature_present": true,
+      "condition": "Good, no damage noted",
+      "pieces_received": 22
+    }
+  },
+  "pod-noisy": {
+    "type": "pod",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "bol_number": "BOL-77881",
+      "load_number": "RC-12345",
+      "delivery_city": "Atlanta",
+      "delivery_state": "GA",
+      "delivery_date": "2026-12-12",
+      "delivery_time": "14:00",
+      "receiver_name": "J. Martinez",
+      "signature_present": true,
+      "condition": "Good, no damage noted",
+      "pieces_received": 22
+    }
+  },
+  "bol-scanned": {
+    "type": "bol",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "bol_number": "BOL-77881",
+      "shipper_name": "Dallas Warehouse Co",
+      "consignee_name": "Atlanta Retail Group",
+      "load_number": "RC-12345",
+      "pickup_city": "Dallas",
+      "pickup_state": "TX",
+      "pickup_date": "2026-12-10",
+      "delivery_city": "Atlanta",
+      "delivery_state": "GA",
+      "delivery_date": "2026-12-12",
+      "commodity": "Paper products",
+      "weight_lbs": 42000,
+      "pieces": 22,
+      "trailer_number": "TRL-104",
+      "seal_number": "S-99213",
+      "freight_charges_cents": 260000,
+      "shipper_signature_present": false
+    }
+  },
+  "rc-1": {
+    "type": "rate_confirmation",
+    "min_confidence": 0.5,
+    "expected_outcome": "valid",
+    "expected_pages": 1,
+    "expected_extraction": {
+      "broker_name": "ACME Freight Brokers LLC",
+      "load_number": "RC-12345",
+      "pickup_city": "Dallas",
+      "pickup_state": "TX",
+      "pickup_date": "2026-12-10",
+      "delivery_city": "Atlanta",
+      "delivery_state": "GA",
+      "delivery_date": "2026-12-12",
+      "total_rate_cents": 260000
+    }
+  }
+}

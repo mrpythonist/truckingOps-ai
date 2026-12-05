@@ -151,7 +151,7 @@ Acceptance criteria:
   started or explicitly scheduled; Gmail is not promised to a customer
   before that is resolved.
 
-## Phase 4: Document Management Agent (v0.5.0–v0.5.5) — NOT STARTED
+## Phase 4: Document Management Agent (v0.5.0–v0.5.5) — COMPLETE and VERIFIED locally 2026-12-04, NOT pushed (push gate)
 
 - **v0.5.0 Document Infrastructure:** secure uploads, S3-compatible
   storage, metadata, file validation, access permissions, preview, version
@@ -169,6 +169,14 @@ Acceptance criteria:
 - **v0.5.5 Document Agent Quality:** document test dataset, PDF format and
   image-quality variations, multi-page documents, incorrect documents,
   extraction accuracy, tenant isolation, processing costs.
+
+Measured 2026-12-04 on the 20-fixture synthetic set: classification
+20/20, field accuracy 205/206 (99.5%), validation outcomes 18/18,
+page counts 18/18; mean 182 ms, median 28.9 ms per document; LLM cost
+$0. Migrations 020–024 on real PostgreSQL 16. 215 API tests, 3 shared
+tests, 41 agent tests pass; `next build` passes. See
+`docs/DOCUMENT_AGENT_QUALITY.md`, `docs/DOCUMENT_AGENT_MEASUREMENTS.md`,
+`CHANGELOG.md` ([0.5.0]–[0.5.5]).
 
 Acceptance criteria:
 

@@ -12,21 +12,22 @@ from models import ModelBudgetExceededError, ModelConfig, check_budget
 client = TestClient(app)
 
 
-def test_health_reports_load_intake_agent():
+def test_health_reports_agents():
     response = client.get("/health")
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["agents"] == ["load_intake"]
+    assert body["agents"] == ["load_intake", "document_agent"]
 
 
-def test_agents_catalog_lists_load_intake():
+def test_agents_catalog_lists_agents():
     response = client.get("/agents")
     assert response.status_code == 200
     data = response.json()["data"]
-    assert len(data) == 1
-    assert data[0]["key"] == "load_intake"
-    assert data[0]["version"] == "0.4.1"
+    assert len(data) == 2
+    by_key = {a["key"]: a for a in data}
+    assert by_key["load_intake"]["version"] == "0.4.1"
+    assert by_key["document_agent"]["version"] == "0.5.2"
 
 
 def test_budget_guard_stops_overspend():

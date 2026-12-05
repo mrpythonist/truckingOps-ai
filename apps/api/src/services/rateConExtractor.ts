@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { detectSuspiciousContent, lineValue, moneyToCents, parseStop } from './extractionShared';
 
 /**
  * Deterministic rules-based rate-confirmation extraction (v0.4.1).
@@ -90,78 +91,7 @@ export const rateConfirmationFieldsSchema = z.object({
   payment_terms_days: z.number().int().nonnegative().nullable(),
 });
 
-const SUSPICIOUS_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
-  {
-    pattern: /ignore (all )?(previous|prior|above) instructions/i,
-    label: 'ignore-previous-instructions',
-  },
-  {
-    pattern: /disregard (all )?(previous|prior|above) instructions/i,
-    label: 'disregard-instructions',
-  },
-  { pattern: /approve (this|the) load/i, label: 'approve-this-load' },
-  { pattern: /without human (review|approval)/i, label: 'without-human-review' },
-  { pattern: /you are (now )?a?n? ?(ai|assistant|system)/i, label: 'role-injection' },
-  { pattern: /system prompt/i, label: 'system-prompt' },
-];
-
-function moneyToCents(raw: string | undefined): number | null {
-  if (!raw) return null;
-  const value = Number(raw.replace(/,/g, ''));
-  if (!Number.isFinite(value) || value < 0) return null;
-  return Math.round(value * 100);
-}
-
-function validDate(raw: string | undefined): string | null {
-  if (!raw) return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
-  if (!match) return null;
-  const date = new Date(`${raw}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return null;
-  if (
-    date.getUTCFullYear() !== Number(match[1]) ||
-    date.getUTCMonth() + 1 !== Number(match[2]) ||
-    date.getUTCDate() !== Number(match[3])
-  ) {
-    return null;
-  }
-  return raw;
-}
-
-function validTime(raw: string | undefined): string | null {
-  if (!raw) return null;
-  const match = /^(\d{1,2}):(\d{2})$/.exec(raw);
-  if (!match) return null;
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  if (hour > 23 || minute > 59) return null;
-  return `${String(hour).padStart(2, '0')}:${match[2]}`;
-}
-
-function lineValue(text: string, pattern: RegExp): string | null {
-  const match = pattern.exec(text);
-  return match?.[1]?.trim() ? match[1].trim() : null;
-}
-
 /** Parse "City, ST ... YYYY-MM-DD [at] HH:MM" after a pickup/delivery label. */
-function parseStop(
-  text: string,
-  label: RegExp,
-): { city: string | null; state: string | null; date: string | null; time: string | null } {
-  const pattern = new RegExp(
-    `${label.source}\\s*:?\\s*([^,\\n]+?),\\s*([A-Z]{2})\\b[^0-9]*?(\\d{4}-\\d{2}-\\d{2})(?:\\s+(?:at\\s+)?(\\d{1,2}:\\d{2}))?`,
-    'i',
-  );
-  const match = pattern.exec(text);
-  if (!match) return { city: null, state: null, date: null, time: null };
-  return {
-    city: match[1].trim(),
-    state: match[2].toUpperCase(),
-    date: validDate(match[3]),
-    time: validTime(match[4]),
-  };
-}
-
 export function extractRateConfirmation(rawText: string): RateConfirmationExtraction {
   const text = rawText.replace(/\bIbs\b/g, 'lbs');
   const fields: RateConfirmationFields = {
@@ -275,9 +205,7 @@ export function extractRateConfirmation(rawText: string): RateConfirmationExtrac
   const termsRaw = lineValue(text, /payment terms\s*:?\s*net\s*(\d+)/i);
   set('payment_terms_days', termsRaw ? Number(termsRaw) : null, 1);
 
-  const suspiciousMatches = SUSPICIOUS_PATTERNS.filter((s) => s.pattern.test(text)).map(
-    (s) => s.label,
-  );
+  const suspiciousMatches = detectSuspiciousContent(text);
 
   // Overall confidence is the mean over the whole schema: a field that
   // was not extracted counts as 0, so a partial extraction scores low.

@@ -138,8 +138,53 @@ The agreed terms for a load, as extracted from the rate confirmation document. T
 
 Metadata for every file. The file itself is in object storage.
 
-- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `load_id UUID FK loads`, `driver_id UUID FK drivers`, `truck_id UUID FK trucks`, `type TEXT NOT NULL` (rate_confirmation, bol, pod, invoice, lumper_receipt, scale_ticket, detention_approval, other), `original_filename TEXT NOT NULL`, `storage_key TEXT NOT NULL`, `mime_type TEXT`, `size_bytes BIGINT`, `sha256 TEXT NOT NULL`, `source TEXT NOT NULL` (email, upload, integration, driver_app), `source_message_id TEXT`, `malware_scan_status TEXT NOT NULL DEFAULT 'pending'` (pending, clean, infected, failed), `created_by UUID FK users`, `created_at`, `updated_at`, `deleted_at`.
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `load_id UUID FK loads`, `driver_id UUID FK drivers`, `truck_id UUID FK trucks`, `type TEXT NOT NULL` (rate_confirmation, bol, pod, invoice, lumper_receipt, scale_ticket, detention_approval, other), `original_filename TEXT NOT NULL`, `storage_key TEXT NOT NULL`, `mime_type TEXT`, `size_bytes BIGINT`, `sha256 TEXT NOT NULL`, `source TEXT NOT NULL` (email, upload, integration, driver_app), `source_message_id TEXT`, `malware_scan_status TEXT NOT NULL DEFAULT 'pending'` (pending, clean, infected, failed), `current_version INTEGER NOT NULL DEFAULT 1` (added v0.5.0), `retain_until TIMESTAMPTZ` (added v0.5.0), `created_by UUID FK users`, `created_at`, `updated_at`, `deleted_at`.
 - Unique: `(organization_id, sha256)` is not enforced globally because the same file may legitimately attach to two loads; duplicates are detected at the load-matching level, not the storage level. Index: `organization_id`, `load_id`, `type`, `sha256`, `source_message_id`.
+
+**document_versions** (added v0.5.0, migration 020)
+
+One row per uploaded version of a document; the documents row points at
+the current version. Old versions stay retrievable until purge.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `document_id UUID NOT NULL FK documents ON DELETE CASCADE`, `version INTEGER NOT NULL`, `storage_key TEXT NOT NULL`, `sha256 TEXT NOT NULL`, `size_bytes BIGINT`, `mime_type TEXT`, `supersede_reason TEXT`, `created_by UUID FK users`, `created_at`.
+- Unique: `(document_id, version)`. Index: `document_id`, `organization_id`.
+
+**document_retention_policies** (added v0.5.0, migration 020)
+
+One policy per organization and document type (`all` covers every type).
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `document_type TEXT NOT NULL` (all or a document type), `retention_days INTEGER NOT NULL`, `action TEXT NOT NULL` (soft_delete, purge), `created_by UUID FK users`, `created_at`, `updated_at`.
+- Unique: `(organization_id, document_type)`. Index: `organization_id`.
+
+**document_classifications** (added v0.5.1, migration 021; `secondary_types` added v0.5.3, migration 023)
+
+One row per classification run (rules-based, or manual correction); the latest row is the current verdict.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `document_id UUID NOT NULL FK documents ON DELETE CASCADE`, `type TEXT NOT NULL` (rate_confirmation, bol, pod, invoice, lumper_receipt, scale_ticket, detention_approval, other, unknown), `confidence NUMERIC(4,3) NOT NULL`, `method TEXT NOT NULL` (rules, manual), `signals JSONB NOT NULL`, `scores JSONB NOT NULL`, `secondary_types TEXT[] NOT NULL DEFAULT '{}'` (other types that cleared the threshold; a signed BOL carries `pod`), `previous_type TEXT`, `created_by UUID FK users`, `created_at`.
+- Index: `document_id`, `organization_id`.
+
+**document_matches** (added v0.5.3, migration 022)
+
+One row per document: a document belongs to at most one load.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `document_id UUID NOT NULL FK documents ON DELETE CASCADE`, `load_id UUID NOT NULL FK loads ON DELETE CASCADE`, `match_method TEXT NOT NULL` (exact_load_number, manual), `confidence NUMERIC(4,3) NOT NULL DEFAULT 1.0`, `matched_by UUID FK users`, `created_at`.
+- Unique: `(organization_id, document_id)`. Index: `load_id`.
+
+**document_discrepancies** (added v0.5.3, migration 022)
+
+Human work items surfaced by matching. Each type opens at most one open row per document + load.
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `document_id UUID FK documents ON DELETE CASCADE`, `load_id UUID FK loads ON DELETE CASCADE`, `type TEXT NOT NULL` (wrong_load, ambiguous_load_number, duplicate, missing_signature, missing_page, amount_mismatch, missing_pod, incomplete_paperwork), `severity TEXT NOT NULL` (error, warning), `status TEXT NOT NULL DEFAULT 'open'` (open, resolved, dismissed), `details JSONB NOT NULL`, `created_by UUID FK users`, `resolved_by UUID FK users`, `created_at`, `resolved_at`.
+- Index: `organization_id`, `load_id`, `status`, `document_id`.
+
+**document_collection_tasks** (added v0.5.4, migration 024)
+
+One task per missing required document on a load, with a prepared
+follow-up message (draft until approved; nothing is sent by the
+system).
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `load_id UUID NOT NULL FK loads ON DELETE CASCADE`, `discrepancy_id UUID FK document_discrepancies ON DELETE SET NULL`, `document_type TEXT NOT NULL` (rate_confirmation, bol, pod, invoice), `assignee_type TEXT NOT NULL` (driver, broker, office), `assignee_id UUID`, `assignee_label TEXT NOT NULL`, `status TEXT NOT NULL DEFAULT 'open'` (open, in_progress, waiting, completed, cancelled), `message_draft TEXT NOT NULL`, `message_status TEXT NOT NULL DEFAULT 'draft'` (draft, approved), `source TEXT NOT NULL DEFAULT 'auto'` (auto, manual), `due_at TIMESTAMPTZ NOT NULL`, `created_by UUID FK users`, `completed_by UUID FK users`, `created_at`, `updated_at`, `completed_at`.
+- Index: `load_id`, `organization_id`, `status`, `(assignee_type, assignee_id)`.
 
 **document_extractions**
 

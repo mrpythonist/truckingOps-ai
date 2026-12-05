@@ -3,12 +3,14 @@ import Redis from 'ioredis';
 import { config } from '../config';
 import { logger } from '../logger';
 import { audit } from './auditService';
+import { processDocument } from './documentPipeline';
 import { syncIntegration } from './emailSyncService';
 import { processEmailMessage } from './loadIntakePipeline';
 import { processWorkflowExecutionJob } from './workflowService';
 
 export type JobType =
   | 'audit.flush'
+  | 'document.process'
   | 'email.send'
   | 'email.sync'
   | 'load-intake.process'
@@ -86,6 +88,8 @@ export function startWorker(): Worker<JobPayload> | null {
             String(job.data.email_message_id),
             { user_id: null, actor_type: 'system' },
           );
+        case 'document.process':
+          return processDocument(String(job.data.organization_id), String(job.data.document_id));
         case 'workflow-execution':
           return processWorkflowExecutionJob({
             workflow_execution_id: String(job.data.workflow_execution_id),

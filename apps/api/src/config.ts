@@ -27,6 +27,19 @@ const configSchema = z.object({
   SENTRY_DSN: z.string().optional(),
   QUEUE_ENABLED: envBoolean(true),
   AGENTS_BASE_URL: z.string().optional(),
+  // Document storage (v0.5.0): 'local' writes to STORAGE_LOCAL_DIR on
+  // this host; 's3' talks to any S3-compatible endpoint (MinIO, AWS).
+  STORAGE_BACKEND: z.enum(['local', 's3']).default('local'),
+  STORAGE_LOCAL_DIR: z.string().optional(),
+  S3_ENDPOINT: z.string().optional(),
+  S3_BUCKET: z.string().optional(),
+  S3_ACCESS_KEY: z.string().optional(),
+  S3_SECRET_KEY: z.string().optional(),
+  S3_REGION: z.string().default('us-east-1'),
+  // Malware scanning (v0.5.0): 'none' (default — no scanner configured,
+  // documents stay quarantined), 'clamav' (clamscan binary), 'stub'
+  // (test-only: EICAR test string only, never use in production).
+  MALWARE_SCANNER: z.enum(['none', 'clamav', 'stub']).default('none'),
 });
 
 export type Config = z.infer<typeof configSchema>;

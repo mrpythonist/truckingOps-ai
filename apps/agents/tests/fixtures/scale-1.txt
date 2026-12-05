@@ -1,0 +1,8 @@
+SCALE TICKET (SYNTHETIC TEST FIXTURE)
+Certified Scale: Dallas Weigh Station #4
+Gross Weight: 78,000 lbs
+Tare Weight: 36,000 lbs
+Net Weight: 42,000 lbs
+Load Number: RC-12345
+Weighmaster: R. Cole
+Date: 2026-12-10

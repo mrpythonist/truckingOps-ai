@@ -77,6 +77,21 @@ export default function LoadDetailPage() {
   const id = typeof params.id === 'string' ? params.id : '';
   const [load, setLoad] = useState<LoadDetail | null>(null);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [collection, setCollection] = useState<{
+    tasks: Array<{
+      id: string;
+      document_type: string;
+      assignee_label: string;
+      status: string;
+      message_status: string;
+      due_at: string;
+    }>;
+    counts: { total: number; open: number; completed: number };
+  } | null>(null);
+  const [paperwork, setPaperwork] = useState<{
+    items: Array<{ type: string; required: boolean; satisfied: boolean; document_ids: string[] }>;
+    discrepancies: Array<{ id: string; type: string; severity: string; status: string }>;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -102,6 +117,36 @@ export default function LoadDetailPage() {
       const activity = await apiFetch(`/v1/loads/${id}/activity`, token);
       if (activity.ok) {
         setAudit((await activity.json()).data.audit as AuditEntry[]);
+      }
+      const coll = await apiFetch(`/v1/loads/${id}/collection`, token);
+      if (coll.ok) {
+        setCollection(
+          (await coll.json()).data as {
+            tasks: Array<{
+              id: string;
+              document_type: string;
+              assignee_label: string;
+              status: string;
+              message_status: string;
+              due_at: string;
+            }>;
+            counts: { total: number; open: number; completed: number };
+          },
+        );
+      }
+      const pw = await apiFetch(`/v1/loads/${id}/paperwork`, token);
+      if (pw.ok) {
+        setPaperwork(
+          (await pw.json()).data as {
+            items: Array<{
+              type: string;
+              required: boolean;
+              satisfied: boolean;
+              document_ids: string[];
+            }>;
+            discrepancies: Array<{ id: string; type: string; severity: string; status: string }>;
+          },
+        );
       }
     } catch {
       setError('Could not load this load. The API may be down.');
@@ -239,6 +284,86 @@ export default function LoadDetailPage() {
             </li>
           ))}
         </ul>
+      )}
+      <h2>Paperwork</h2>
+      {paperwork ? (
+        <>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr>
+                <th style={{ textAlign: 'left' }}>Document</th>
+                <th style={{ textAlign: 'left' }}>Required</th>
+                <th style={{ textAlign: 'left' }}>Present</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paperwork.items.map((item) => (
+                <tr key={item.type}>
+                  <td>{item.type}</td>
+                  <td>{item.required ? 'Yes' : 'No'}</td>
+                  <td>
+                    {item.satisfied
+                      ? `Yes (${item.document_ids.length} file${item.document_ids.length === 1 ? '' : 's'})`
+                      : 'Missing'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {paperwork.discrepancies.length > 0 && (
+            <>
+              <h3>Open discrepancies</h3>
+              <ul>
+                {paperwork.discrepancies.map((d) => (
+                  <li key={d.id}>
+                    {d.type} ({d.severity})
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      ) : (
+        <p>Paperwork could not be loaded.</p>
+      )}
+      <h2>Collection</h2>
+      {collection ? (
+        <>
+          <p>
+            {collection.counts.completed} of {collection.counts.total} tasks done (
+            {collection.counts.open} open).
+          </p>
+          {collection.tasks.length === 0 ? (
+            <p>No collection tasks. Generate them when paperwork is missing.</p>
+          ) : (
+            <ul>
+              {collection.tasks.map((t) => (
+                <li key={t.id}>
+                  {t.document_type} — {t.assignee_label} — {t.status} (message {t.message_status},
+                  due {new Date(t.due_at).toLocaleDateString()})
+                </li>
+              ))}
+            </ul>
+          )}
+          <p>
+            <button
+              type="button"
+              onClick={async () => {
+                const token = sessionStorage.getItem('truckingops_access_token');
+                if (!token) return;
+                await apiFetch('/v1/collection-tasks/generate', token, {
+                  method: 'POST',
+                  body: JSON.stringify({ load_id: id }),
+                });
+                await loadData();
+              }}
+            >
+              Generate collection tasks
+            </button>
+          </p>
+        </>
+      ) : (
+        <p>Collection tasks could not be loaded.</p>
       )}
       <h2>Status</h2>
       <p>

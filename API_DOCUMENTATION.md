@@ -93,34 +93,70 @@ Implemented: organization profile, user invite/list/role-change/deactivate, and 
 
 Load statuses: `draft`, `pending_approval`, `approved`, `dispatched`, `picked_up`, `in_transit`, `delivered`, `invoiced`, `paid`, `cancelled`, `exception`. Transitions are enforced server-side; an illegal transition returns `409 CONFLICT`. The API never accepts a status change that skips a required approval.
 
-## 5. Documents (PLANNED)
+## 5. Documents (implemented v0.5.0; classification, extraction, and matching in v0.5.1–v0.5.3)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/documents` | GET | List documents, filter by `type`, `load_id`, `malware_scan_status` |
-| `/documents/upload` | POST | Upload a document (multipart; linked to a load, driver, or truck) |
-| `/documents/:id` | GET | Document metadata and extraction status |
-| `/documents/:id/download` | GET | Signed download URL (tenant-scoped, short-lived) |
-| `/documents/:id` | DELETE | Soft-delete a document |
-| `/documents/:id/extractions` | GET | Extraction history for a document, with field confidence |
-| `/documents/:id/match` | POST | Re-run document-to-load matching for one document |
+| `/v1/documents` | GET | List documents, filter by `type`, `load_id`, `malware_scan_status`, `search` (filename) |
+| `/v1/documents/upload` | POST | Upload a document (multipart field `file`; optional `type`, `load_id`, `driver_id`, `truck_id`) |
+| `/v1/documents/:id` | GET | Document metadata |
+| `/v1/documents/:id/preview` | GET | Inline file bytes (clean scan required) |
+| `/v1/documents/:id/download` | GET | File bytes as an attachment (clean scan required) |
+| `/v1/documents/:id/versions` | GET | Version history, newest first |
+| `/v1/documents/:id/versions` | POST | Upload a revised file as a new version (multipart field `file`) |
+| `/v1/documents/:id/classify` | POST | Classify the document (rules; `documents:process`) |
+| `/v1/documents/:id/classification` | GET | Latest classification, or `null` |
+| `/v1/documents/:id/classifications` | GET | Classification history |
+| `/v1/documents/:id` | PATCH | Correct the document type manually (`documents:process`) |
+| `/v1/documents/:id/extract` | POST | Extract fields for the classified type (rules; `documents:process`; 409 for `unknown`/`other`) |
+| `/v1/documents/:id/extraction` | GET | Latest extraction (`validated` / `needs_review` / `rejected`), or `null` |
+| `/v1/documents/:id/extractions` | GET | Extraction history |
+| `/v1/documents/:id/match` | POST | Match the document to a load by extracted load number (`documents:process`) |
+| `/v1/documents/:id/matches` | GET | Match history |
+| `/v1/loads/:id/paperwork` | GET | Required-document checklist, matched documents, open discrepancies (`loads:view`) |
+| `/v1/loads/:id/discrepancies/refresh` | POST | Recompute load-level discrepancies (`loads:edit`) |
+| `/v1/discrepancies` | GET | Discrepancy queue, filter by `load_id`, `document_id`, `status`, `type` |
+| `/v1/discrepancies/:id/resolve` | POST | Resolve one discrepancy (`documents:process`) |
+| `/v1/discrepancies/:id/dismiss` | POST | Dismiss one discrepancy (`documents:process`) |
+| `/v1/collection-tasks/generate` | POST | Generate one task per missing required document on a load (`documents:process`) |
+| `/v1/collection-tasks` | GET | Task queue, filter by `load_id`, `status`, `assignee_type` |
+| `/v1/collection-tasks/:id` | GET / PATCH | One task / change its status (`documents:process` to write) |
+| `/v1/collection-tasks/:id/message/approve` | POST | Approve the prepared message (`documents:process`; nothing is sent by the system) |
+| `/v1/loads/:id/collection` | GET | Checklist, tasks, and counts for a load (`loads:view`) |
+| `/v1/documents/:id` | DELETE | Soft-delete a document (`documents:delete`) |
+| `/v1/documents/:id/purge` | POST | Hard purge: every stored version plus the rows (`documents:delete`) |
+| `/v1/documents/retention-policies` | GET / POST | List / create-or-replace a retention policy (`documents:delete` to write) |
+| `/v1/documents/retention/apply` | POST | Soft-delete or purge documents past their retention deadline |
 
-Upload limits (planned): maximum file size 25 MB per file; allowed types PDF, PNG, JPG, TIFF. Files are malware-scanned before processing; a file that fails the scan is quarantined and never processed. See [SECURITY.md](SECURITY.md).
+Upload limits (implemented): maximum file size 10 MB per file (the same
+cap as email attachments in Phase 3; the 25 MB figure in the Phase 0 plan
+was reduced to match it); allowed types PDF, plain text, PNG, JPEG, TIFF,
+BMP. The declared MIME type must match the file's magic bytes. Files are
+malware-scanned before processing; a file that fails the scan is
+quarantined and never processed, and a file with no scanner configured
+stays `pending` and is equally blocked. Identical bytes re-uploaded in
+the same organization return the existing document (`duplicate: true`).
+See [SECURITY.md](SECURITY.md) and [docs/DOCUMENT_INFRASTRUCTURE.md](docs/DOCUMENT_INFRASTRUCTURE.md).
 
-## 6. Invoices and payments (PLANNED)
+## 6. Invoices and payments (implemented v0.6.0; rate verification in v0.6.1, PDF generation in v0.6.3, submission in v0.6.5)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/invoices` | GET | List invoices, filter by `status`, `broker_id`, `from`, `to` |
-| `/invoices` | POST | Create an invoice draft manually |
-| `/invoices/:id` | GET | One invoice with line items, rate confirmation comparison, and documents |
-| `/invoices/:id` | PATCH | Edit a draft invoice (approved invoices cannot be edited without a new approval) |
-| `/invoices/:id/submit` | POST | Submit an approved invoice via the configured integration (requires `invoices:submit`; creates an approval-gated workflow step, not a direct send) |
-| `/invoices/:id/void` | POST | Void an invoice (Owner only; audited) |
-| `/invoices/:id/payments` | GET / POST | List and record payments against an invoice |
-| `/invoices/aging` | GET | Accounts-receivable aging report (0-30, 31-45, 46-60, 60+ days) |
+| `/invoices` | GET | List invoices, filter by `status`, `load_id` |
+| `/invoices` | POST | Create an invoice draft from a delivered load |
+| `/invoices/sweep-overdue` | POST | Move sent/due invoices to due/overdue by due date |
+| `/invoices/:id` | GET | One invoice with line items, payments, history, paid/balance |
+| `/invoices/:id` | PATCH | Edit a draft invoice (line items and/or dates; totals recomputed) |
+| `/invoices/:id/submit-for-approval` | POST | draft -> pending_approval |
+| `/invoices/:id/approve` | POST | pending_approval -> approved (direct approval; approval-center wiring in v0.6.3) |
+| `/invoices/:id/return-to-draft` | POST | pending_approval -> draft |
+| `/invoices/:id/void` | POST | Void an invoice (draft/pending_approval/approved; audited; load returns to delivered) |
+| `/invoices/:id/dispute` | POST | sent/due/overdue -> disputed (note required) |
+| `/invoices/:id/resolve-dispute` | POST | disputed -> sent |
+| `/invoices/:id/payments` | POST | Record a payment against an invoice (submitted/sent/due/overdue only) |
+| `/invoices/:id/history` | GET | Append-only status history |
 
-Invoice statuses: `draft`, `pending_approval`, `approved`, `submitted`, `sent`, `due`, `overdue`, `paid`, `disputed`, `void`. The due-date clock starts at invoice submission (or POD receipt where the contract says so), never at delivery alone.
+Invoice statuses: `draft`, `pending_approval`, `approved`, `submitted`, `sent`, `due`, `overdue`, `paid`, `disputed`, `void`. The due-date clock starts at invoice issue (issue date + payment terms from the rate confirmation), never at delivery alone. `paid` is reached only when recorded payments cover the total. Aging buckets (`current`, `0-30`, `31-45`, `46-60`, `60+`) are derived from the due date on every invoice response.
 
 ## 7. Approvals (implemented v0.3.4; document previews in Phase 4, timed auto-escalation in Phase 3)
 

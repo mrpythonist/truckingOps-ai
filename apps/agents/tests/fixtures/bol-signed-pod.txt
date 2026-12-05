@@ -1,0 +1,14 @@
+BILL OF LADING (SYNTHETIC TEST FIXTURE)
+Shipper: Dallas Warehouse Co, Dallas, TX
+Consignee: Atlanta Retail Group, Atlanta, GA
+Load Number: RC-12345
+BOL Number: BOL-77882
+Pieces: 18
+Commodity: Auto parts
+Weight: 38000 lbs
+Seal #: S-99214
+PROOF OF DELIVERY
+Delivered on: 2026-12-12 at 16:00
+Received by: A. Chen
+Receiver Signature: A. Chen
+Condition: Good

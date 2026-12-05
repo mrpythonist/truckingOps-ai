@@ -1,0 +1,7 @@
+LUMPER RECEIPT (SYNTHETIC TEST FIXTURE)
+Lumper Fee: $85.00
+Unloading services at Atlanta Retail Group
+Load Number: RC-12345
+Date: 2026-12-12
+Paid by: Driver (cash)
+Receipt #: LMP-5521

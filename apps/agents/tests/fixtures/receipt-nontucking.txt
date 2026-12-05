@@ -1,0 +1,10 @@
+SUNNY SIDE CAFE (SYNTHETIC TEST FIXTURE)
+123 Main Street, Springfield
+Table 4 - 2 guests
+2x Pancakes $18.00
+1x Coffee $4.50
+1x Orange Juice $3.75
+Subtotal: $26.25
+Tax: $2.10
+Total: $28.35
+Thank you, come again!

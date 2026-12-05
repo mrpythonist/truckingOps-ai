@@ -2,6 +2,230 @@
 
 All notable changes to TruckingOps AI are documented here. The format is based on Keep a Changelog. Versioning follows semantic versioning: PATCH for bug fixes and small improvements, MINOR for backward-compatible features, MAJOR for breaking architectural or API changes.
 
+## [0.6.0] - 2026-12-05
+
+### Added
+
+- Invoice management (`services/invoiceService.ts`, `routes/v1/invoices.ts`, migration 025): drafts created from a delivered load and its current rate confirmation, with line items defaulting to line haul + fuel surcharge + accessorials from the rate confirmation. Totals are always the sum of the line items. Deductions are negative-amount line items (`other`/`detention` only); the total must stay >= 0 and a line-haul item must be positive.
+- Per-organization invoice numbering (`invoice_number_sequences`, `INV-000001`, …): allocated with `SELECT ... FOR UPDATE` so concurrent creates can never share a number.
+- Invoice status machine (`draft` -> `pending_approval` -> `approved` -> `submitted` -> `sent` -> `due`/`overdue` -> `paid`; `disputed` with mandatory note and resolve back to `sent`; `void` from draft/pending_approval/approved only). Creating an invoice moves its load `delivered` -> `invoiced`; voiding returns the load to `delivered`. `paid` is reached only by recording payments that cover the total — there is no manual "mark paid".
+- Append-only invoice history (`invoice_history` + trigger, same pattern as `audit_logs`): every transition and edit is recorded with actor, from/to status, action and note.
+- Payments (`POST /v1/invoices/:id/payments`): recorded only on submitted/sent/due/overdue invoices, currency must match, full payment moves the invoice to `paid`. Detail responses carry `amount_paid_cents`, `balance_cents`, a derived `is_overdue` flag and an `aging_bucket`.
+- Overdue sweep (`POST /v1/invoices/sweep-overdue`): `sent` invoices whose due date has arrived become `due`; `sent`/`due` invoices past due become `overdue`. Each move is recorded in history.
+- Permissions `invoices:view`, `invoices:create`, `invoices:edit`, `invoices:approve`, `invoices:submit` (Owner and Office/AR Clerk: all five; Dispatcher: view only, per the role description in migration 001).
+- One active invoice per load (partial unique index on `invoices (load_id)` where status is not `void`).
+- Line-item ordering (`invoice_line_items.sequence`): items keep insertion order.
+- Web: `/invoices` list with status filter and `/invoices/[id]` detail (line items, payments, history, paid/balance, status actions).
+- Docs: `docs/INVOICE_MANAGEMENT.md`, `docs/PHASE5_CHECKLIST.md`; `API_DOCUMENTATION.md` §6 updated from PLANNED to implemented v0.6.0.
+
+### Fixed
+
+- Line items were returned in random order: `ORDER BY created_at, id` does not order items created in one transaction (identical timestamps, random UUIDs). Items now carry a `sequence` column set at insert time and are ordered by it.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/invoices.test.ts` (10) — all pass. `tests/migrations.test.ts` updated (25 migrations, 45 permissions, `invoice_number_sequences` + `invoice_history` tables). Migration 025 applied on dev. API + web typecheck clean, ESLint clean, Prettier clean on the new files.
+
+### Known limitations
+
+- The approval-center wiring for `invoice_draft` approvals lands in v0.6.3: this version's approve endpoint is a direct approval by a user with `invoices:approve`. The approval center already knows how to decide `invoice_draft` approvals.
+- Submission channels (QuickBooks, email, factoring, manual) land in v0.6.5; `submitted`/`sent` are reachable only through the service until then (tests seed that state directly).
+
+### Security review
+
+- Tenant isolation: every invoice query is scoped by `organization_id`; cross-tenant reads return 404 and the list never shows another tenant's invoices (tested).
+- Payments cannot be recorded on drafts, and `paid` cannot be set by hand: only the recorded-payment total moves an invoice to `paid`.
+- History is append-only at the database level (trigger rejects UPDATE/DELETE; tested).
+- Invoice numbers are allocated under a row lock; duplicate invoice creation for one load is rejected by both the service check and the partial unique index.
+
+## [0.5.5] - 2026-12-04
+
+### Added
+
+- Document test dataset (`tests/fixtures/generate_document_fixtures.py`, 20 fixtures in `documents-expected.json`): clean documents, two multi-page BOLs (2 and 3 pages, fields split across pages), a signed BOL carrying a POD, three incorrect documents (invoice with a wrong total, scale ticket with a mismatched net weight, unsigned POD), two non-trucking documents (a business letter, a cafe receipt), three image-quality variants of a POD photo (clean, low-resolution, noisy), a scanned image-only PDF, and two unreadable PDFs (truncated, blank page).
+- Scanned-PDF OCR fallback (`services/documentText.ts`): when `pdftotext` succeeds but returns no text, the first 5 pages are rendered with `pdftoppm` (200 DPI) and OCRed with tesseract (`method: 'pdf-ocr'`). A damaged PDF does not get the fallback. The extraction record stores `text_method` (`pdf` / `pdf-ocr` / `ocr` / `text`) so an audit can tell a clean PDF from an OCR read. Load intake benefits too: a scanned rate confirmation now OCRs instead of failing extraction.
+- Extraction accuracy measurement (`scripts/measure-document-agent.ts`, `npm run measure:document-agent`): runs the real text extraction + rules classifier and extractors over all 20 fixtures, 5 runs each, and writes `docs/document-agent-measurements.json` plus the Markdown summary in `docs/DOCUMENT_AGENT_MEASUREMENTS.md`. Measured 2026-12-04: classification 20/20 (100%), field accuracy 205/206 (99.5%), validation outcomes 18/18, page counts 18/18; mean 182 ms, median 28.9 ms, max 1,688.5 ms per document. LLM cost $0.00/document, 0 tokens (deterministic rules, no LLM). Infrastructure cost was not measured and is not claimed.
+- Tenant isolation battery (`apps/api/tests/tenantIsolation.test.ts`, 5 tests): every document, discrepancy, and collection-task surface returns 404 across tenants and never lists another tenant's records.
+- Quality battery (`apps/api/tests/quality.test.ts`, 18 tests): scanned-PDF fallback, low-resolution and noisy OCR, three-page BOL, incorrect documents flagged `needs_review`, non-trucking documents staying `unknown`, and unreadable documents failing with a 400.
+- Python agent mirror: the same three extractor fixes (see below) in `apps/agents/document_agent/extractors.py`, the new fixture texts and expected values copied to `apps/agents/tests/fixtures/`, and 3 new agent tests.
+- Docs: `docs/DOCUMENT_AGENT_QUALITY.md`, `docs/DOCUMENT_AGENT_MEASUREMENTS.md`.
+
+### Fixed
+
+- A blank signature line swallowed the next line as a signature: `lineValue` matched the whole document text and `\s*` after a label crossed newlines, so a scanned BOL with an empty "Shipper Signature:" line reported `shipper_signature_present: true` (the next line, "Pickup: ...", counted as the signature). `lineValue` now matches one line at a time.
+- A blank "Received by" line became a receiver name: an unsigned POD extracted `receiver_name: "____________________"`. A value with no alphanumeric character (only underscores, dashes, dots) is now treated as no value.
+- OCR junk after a state code voided the delivery stop: `parsePartyLine` required the last comma-part to be exactly two letters, so "Atlanta, GA : :" lost the city and state. The state is now the leading two-letter token of the last part.
+
+### Changed
+
+- Unreadable documents are a 400, not a 500: `classifyDocument` and `extractDocument` map `EmptyDocumentError` to `VALIDATION_ERROR`, the same way the load-intake route already did.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/quality.test.ts` (18) and `apps/api/tests/tenantIsolation.test.ts` (5) — all pass. `apps/agents/tests/test_document_agent.py` gained 3 quality tests (41 total) — all pass. Full suite 215/215 (two consecutive runs), shared 3/3, agents 41/41, API + web typecheck clean, ESLint clean, Prettier clean (generated measurement files excepted, as with the load-intake measurements), ruff clean, `next build` passes. No new migration in this version.
+- One full-suite run during this version showed a single unreproduced test failure (1 failed / 214 passed) that did not recur in the two runs after it; the failing test was not captured in that run. The known pre-existing intermittent failure is the admin TOTP login test (fails with a 401 under parallel load, passes alone 5/5); it is out of scope for this version and recorded in the run log.
+
+### Known limitations
+
+- The OCR fallback reads at most 5 pages; longer scanned PDFs lose their tail (the page count still reports the real count, so the gap is visible).
+- Free-text fields (condition, notes) carry OCR noise verbatim; only structured fields are validated. The one measured miss is the noisy POD's condition ("Good, no: damage noted").
+- Heavier image degradation (rotation, handwriting, fax-quality scans) was not tested — there are no fixtures for it.
+- The Python agent mirrors the classifier/extractors for bol, pod, and invoice only; lumper, scale, and detention extraction remain TypeScript-only, and the Python agent has no PDF OCR fallback.
+
+### Security review
+
+- The OCR fallback runs local tools only (`pdftoppm`, `tesseract`) on the uploaded bytes in a fresh temp directory that is removed afterwards; no file is ever sent anywhere. The 5-page cap bounds the work a single upload can cause.
+- Tenant isolation is verified by dedicated tests across every document surface (see above); cross-tenant access returns 404, never confirming a record exists.
+- Unreadable documents fail with a 400 and a plain message; no text is ever invented for them.
+
+## [0.5.4] - 2026-12-04
+
+### Added
+
+- Document collection automation (`services/documentCollection.ts`, migration 024): `POST /v1/collection-tasks/generate` opens one task per required-but-missing document on a load (deduplicated: re-running returns the open tasks as existing). Assignees: POD/BOL to the load's driver, rate confirmations to the broker, invoices to the office; unassigned loads fall back to the office. Due in 48 hours. Each task links the discrepancy that flagged the gap.
+- Prepared follow-up messages: plain human drafts per type and recipient, stored on the task. `POST /v1/collection-tasks/:id/message/approve` approves a draft (audit-logged); approving twice is a 409. No mail provider is wired, so nothing is ever sent by the system: there is no send endpoint, and the approved message is handed to the office to send out of band.
+- Auto-completion: when a document of the task's type matches the load (match endpoint or pipeline job), its open tasks complete and their linked discrepancies resolve.
+- Task lifecycle: `open` -> `in_progress` -> `waiting` -> `completed` (or `cancelled`); illegal jumps are rejected. Queue endpoints: `GET /v1/collection-tasks` (filters `load_id`, `status`, `assignee_type`), `GET /:id`, `PATCH /:id`. Summary: `GET /v1/loads/:id/collection` (checklist, tasks, counts).
+- Python agent mirror (`apps/agents/document_agent/collection.py`): assignee rules, message drafts, task generation with the 48-hour due window, and summary counts as pure functions.
+- Web: the load detail page shows collection tasks with counts and a Generate collection tasks button.
+- Docs: `docs/DOCUMENT_COLLECTION.md`; `API_DOCUMENTATION.md` §5 gained the collection endpoints.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/collection.test.ts` (9) — all pass. `apps/agents/tests/test_document_collection.py` (4) — all pass. Migration 024 round-trip verified on dev; `tests/migrations.test.ts` expects twenty-four migrations and the new table. Full suite, typecheck, ESLint, Prettier, ruff, and `next build` re-run at the v0.5.4 close (see the run log).
+
+### Known limitations
+
+- No send endpoint and no mail provider: approved messages leave the system by hand; delivery is not tracked.
+- Due dates are a flat 48 hours; no per-broker SLA yet.
+- One task per missing type per load; no automatic re-reminder.
+
+### Security review
+
+- Collection tasks and message approval are permission-gated (`documents:process` / `documents:view`) and audit-logged; cross-tenant access returns 404.
+- Approval is the gate: an unapproved draft cannot be used, and the approval audit records that no mail provider is wired.
+
+## [0.5.3] - 2026-12-04
+
+### Added
+
+- Document matching (`services/documentMatching.ts`, migrations 022 and 023): documents link to loads by exact extracted load number (method `exact_load_number`, confidence 1.0; `documents.load_id` set; audit-logged). A POD for the wrong load never matches (`wrong_load` discrepancy); a load number shared by two loads matches neither (`ambiguous_load_number`).
+- Discrepancies (`document_discrepancies`): duplicate documents (same identity value, same type, same load), missing POD signature, missing page (text declares more pages than the file has), invoice amount vs load rate mismatch (compared, never corrected), missing POD on delivered loads, and incomplete paperwork. Each type opens at most one open row per document + load.
+- Paperwork: `GET /v1/loads/:id/paperwork` returns the required-document checklist per load status (rate confirmation, BOL, POD, invoice), the matched documents, and open discrepancies. A signed BOL satisfies the POD requirement via its `pod` secondary type. `POST /v1/loads/:id/discrepancies/refresh` recomputes load-level discrepancies (also runs after every match).
+- Discrepancy queue: `GET /v1/discrepancies` (filters `load_id`, `document_id`, `status`, `type`), `POST /v1/discrepancies/:id/resolve` and `/:id/dismiss` (audit-logged). No new permissions: it reuses `documents:view`, `documents:process`, `loads:view`, `loads:edit`.
+- Pipeline: the queue job now runs classify -> extract -> match; matching is best-effort (a document whose load does not exist yet still completes the job, with the discrepancy as the record).
+- Python agent mirror (`apps/agents/document_agent/matcher.py`): the matching rules as pure functions over plain dicts (required types, checklist with the signed-BOL-as-POD rule, match by load number, duplicate detection, missing-page detection, invoice amount check).
+- Web: the document detail page shows the match and open discrepancies with a Match to load button; the load detail page shows the paperwork checklist and open discrepancies.
+- Docs: `docs/DOCUMENT_MATCHING.md`; `API_DOCUMENTATION.md` §5 gained the match endpoints.
+
+### Fixed
+
+- v0.5.1 gap (migration 023): the classifier computed `secondary_types` but the pipeline never persisted them (no column) and the API never returned them. The column now exists, the pipeline stores the value, and the classification endpoints return it. Rows classified before this version keep an empty array until re-classified.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/matching.test.ts` (13) — all pass. `apps/agents/tests/test_document_matcher.py` (9) — all pass. Migrations 022 and 023 round-trip verified on dev; `tests/migrations.test.ts` expects twenty-three migrations and the two new tables. Full suite, typecheck, ESLint, Prettier, ruff, and `next build` re-run at the v0.5.3 close (see the run log).
+
+### Known limitations
+
+- Matching is exact load-number only: a typo'd load number opens a discrepancy for a human instead of a fuzzy guess.
+- The amount check needs a stored load rate; a load with no rate cannot be amount-checked.
+- Paperwork requirements are status-based, not contract-based.
+
+### Security review
+
+- Matching and discrepancy resolution are permission-gated (`documents:process`) and audit-logged; cross-tenant access returns 404.
+- Discrepancy dedupe is enforced by an open-row lookup, so a re-run cannot flood the queue.
+
+## [0.5.2] - 2026-12-04
+
+### Added
+
+- Document extraction (`services/documentExtractors.ts`, `services/extractionShared.ts`, `services/documentPipeline.ts`): deterministic rules extractors for bol, pod, invoice, lumper receipt, scale ticket, and detention approval; rate confirmation reuses the v0.4.1 extractor. Shared money/date/time/stop parsing and suspicious-content detection now live in `extractionShared.ts` (the rate-con extractor was refactored to use it, so the injection defence cannot drift between types). Every field carries a confidence; unparseable values are left null and reported missing, never guessed or auto-corrected.
+- Validation (`validateDocumentExtraction`): `valid` / `needs_review` / `invalid` outcomes. Missing required fields are errors; a POD without a signature is flagged (`missing_signature`), never treated as confirmed; a scale ticket whose weights do not reconcile (gross - tare != net) is flagged, never corrected; an invoice whose line haul + fuel surcharge != amount due is flagged as a warning. Suspicious content is stored as `rejected` with the evidence.
+- Pipeline: `extractDocument` classifies first when needed, then extracts by the current type; `unknown`/`other` documents cannot be extracted (409) and stop the queue job after classify. Results are stored in `document_extractions` (migration 004) with status `validated` / `needs_review` / `rejected` and the full payload (fields, per-field confidence, overall confidence, suspicious matches, `page_count` from `pdfinfo` for PDFs).
+- Endpoints: `POST /v1/documents/:id/extract`, `GET /v1/documents/:id/extraction`, `GET /v1/documents/:id/extractions`.
+- Python agent mirror (`apps/agents/document_agent/`): classifier, bol/pod/invoice extractors, rate-confirmation reuse, LangGraph classify -> extract -> validate -> review ending `awaiting_review` / `needs_review` / `rejected`; registered as `document_agent` v0.5.2 with `POST /agents/document/run`. Lumper, scale, and detention extractors are TypeScript-only in this version (the Python graph ends `skipped` for them, with the reason recorded).
+- Fixtures: `documents-expected.json` gained expected extracted fields, validation outcomes, and page counts per fixture; the OCR image (`pod-image.png`) is now rendered with DejaVu Sans 28px (the default PIL bitmap font OCRs too noisily for extraction).
+- Web: the document detail page shows the latest extraction (status, confidence, page count, suspicious-content note, field table) with an Extract fields button.
+- Docs: `docs/DOCUMENT_EXTRACTION.md`; `API_DOCUMENTATION.md` §5 gained the three endpoints.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/extraction.test.ts` (20) — all pass, including real-tesseract OCR extraction and multi-page page counts. `apps/agents/tests/test_document_agent.py` (13) — all pass. Full suite, typecheck, ESLint, Prettier, ruff, and `next build` re-run at the v0.5.2 close (see the run log).
+
+### Known limitations
+
+- Rules-only extraction: layouts phrasing a field differently leave it null for human review.
+- No LLM extraction (no API key on this VM). Amounts/dates parse US formats only.
+- Extraction runs on the latest stored version only; re-extract after a version upload.
+
+### Security review
+
+- Extraction runs only on clean-scanned documents (409 while quarantined); suspicious content is stored as `rejected` and never trusted as fields.
+- Extraction is permission-gated (`documents:process`) and audit-logged (`document.extract`).
+
+## [0.5.1] - 2026-12-04
+
+### Added
+
+- Document classification (`services/documentClassifier.ts`, `services/documentPipeline.ts`, migration 021): deterministic rules over the extracted text for rate confirmation, BOL, POD, invoice, lumper receipt, scale ticket, detention approval, other, and unknown. Confidence is the fraction of the type's signals present — explainable, not a model score. A type needs >= 2 signals, score >= 0.34, and a >= 0.05 margin; near-ties and single keywords are `unknown`; trucking documents matching no type are `other`. `secondary_types` records the other types that cleared the threshold (a signed BOL carries `pod` secondary). `unknown` never overwrites the document type.
+- Endpoints: `POST /v1/documents/:id/classify`, `GET /v1/documents/:id/classification`, `GET /v1/documents/:id/classifications`, `PATCH /v1/documents/:id` (manual type correction, stored as a `manual` classification with confidence 1.0 and the previous type). Classification requires a clean malware scan (409 while quarantined).
+- Pipeline: BullMQ job `document.process` runs the pipeline steps that exist so far (v0.5.1: classify). Clean uploads auto-enqueue it when the queue is enabled; a quarantined document fails the job honestly. A queue failure never fails the upload — classification is always available on demand.
+- Fixtures: `tests/fixtures/generate_document_fixtures.py` (BOL, POD, invoice, lumper, scale, detention, unknown, signed-BOL-as-POD, multi-page BOL, OCR POD image) + `documents-expected.json`.
+- Web: the document detail page shows the latest classification (type, confidence, method, matched signals) with Classify and correct-type controls.
+- Docs: `docs/DOCUMENT_CLASSIFICATION.md`.
+
+### Verified in this release
+
+- New tests: `tests/classification.test.ts` (12) — all pass, including OCR classification via real tesseract. Migration 021 applied on dev; `tests/migrations.test.ts` updated to twenty-one migrations and the new table.
+- Full suite, typecheck, ESLint, Prettier, and `next build` re-run at the v0.5.1 close (see the run log).
+
+### Known limitations
+
+- Rules-only classification: layouts using none of the known signals land in `other`/`unknown` for human typing. That is the designed fallback.
+- No LLM classification (no API key on this VM).
+
+### Security review
+
+- Classification runs only on clean-scanned documents; quarantined files are blocked (409) and fail the queue job.
+- Manual type correction is permission-gated (`documents:process`) and audit-logged with the previous type.
+
+## [0.5.0] - 2026-12-04
+
+### Added
+
+- Document infrastructure (`services/documentService.ts`, `routes/v1/documents.ts`, migration 020): secure multipart uploads (10 MB cap, MIME allowlist, magic-byte check — a renamed executable or archive is rejected before storage), SHA-256 deduplication within the organization (re-upload returns the existing document with `duplicate: true`), version history (`document_versions`; revised files become a new version, old versions kept until purge), preview/download (inline vs attachment), soft delete and hard purge, retention policies (`document_retention_policies`, per type or `all`, soft-delete or purge action, applied via `POST /v1/documents/retention/apply`).
+- S3-compatible storage (`services/storageService.ts`): one interface, two backends. `local` (default) writes under `STORAGE_LOCAL_DIR` (default `<repo>/.storage`); `s3` uses the AWS SDK v3 against any S3-compatible endpoint (path-style, for MinIO or AWS S3). Storage keys are namespaced per organization and validated against traversal. New dependencies: `multer` (multipart uploads), `@aws-sdk/client-s3`.
+- Malware scanning (`services/malwareScanService.ts`): a document may only be processed with a clean scan verdict; preview/download enforce the same gate (409 while quarantined). `MALWARE_SCANNER=none` (default — no scanner configured, uploads stay `pending`, never processed), `clamav` (real `clamscan` binary on stdin), `stub` (test-only EICAR test-string detection).
+- New permissions `documents:process` (Owner, Dispatcher, Office/AR Clerk) and `documents:delete` (Owner only); `docs/PERMISSION_MATRIX.md`, `DATABASE_SCHEMA.md` §4.5, and `API_DOCUMENTATION.md` §5 updated.
+- Web: `/documents` list (type filter, filename search, upload form with quarantine messaging) and `/documents/[id]` detail (metadata, scan status, version history, preview/download buttons); Documents link in `PortalNav`.
+- Docs: `docs/DOCUMENT_INFRASTRUCTURE.md`.
+
+### Fixed
+
+- `pg` returns BIGINT columns as strings at runtime: `size_bytes` is now coerced to a number at the API serialization boundary (`documentView`, versions response) instead of leaking `"1362"` into JSON.
+- `tests/migrations.test.ts` now expects twenty migrations and 40 permission keys, and checks for the two new tables.
+
+### Verified in this release
+
+- New tests: `tests/storage.test.ts` (3) and `tests/documents.test.ts` (12) — 15 pass. Full API suite passes (138/138: 123 pre-existing + 15 new), shared 3/3, agents 13/13. Migration 020 round-trip verified on the dev DB (down then up; 20 migrations, 4 `documents:*` permissions).
+- The VM was replaced twice during this run (PostgreSQL/Redis packages and data wiped both times); services were re-provisioned per `docs/DEV_SERVICES.md` (apt install via the azure mirror — the cogentco mirror hangs — low-memory config, role + databases from `.env`, Redis limits, tesseract 5.3.4 reinstalled, migrations 001–020 re-applied). Baseline re-verified 123/123 before the new tests ran.
+
+### Known limitations
+
+- No live S3/MinIO bucket exists on this VM: the S3 client is tested against an in-process stub S3 server only (SigV4 header verified). Point `STORAGE_BACKEND=s3` at a real endpoint and bucket before relying on it.
+- No ClamAV binary is installed on this VM: the default scanner is `none`, so uploads stay quarantined until one is configured (`apt-get install clamav`, `MALWARE_SCANNER=clamav`).
+- Email attachments (Phase 3) still store bytes in Postgres (`email_attachments.content`); they are not migrated to this storage yet.
+- The 10 MB upload cap is the Phase 3 attachment cap; the Phase 0 plan's 25 MB figure was reduced to match it (recorded in `API_DOCUMENTATION.md` §5).
+
+### Security review
+
+- Magic-byte validation runs before storage, so a mislabelled file never reaches the store or the scanner.
+- Infected uploads return 422 with the document quarantined (row kept for audit); nothing downstream can process them.
+- Storage keys embed the organization id and every document query is org-scoped; cross-tenant ids return 404 (tested).
+- `documents:delete` is Owner-only; a Dispatcher upload/delete attempt is tested (upload allowed, delete 403).
+
 ## [0.4.5] - 2026-12-04
 
 ### Added
@@ -34,7 +258,7 @@ All notable changes to TruckingOps AI are documented here. The format is based o
 
 ### Fixed
 
-- Approval history bug (Phase 2): the decide handler stored the decision *note* in the `approvals.decision` column instead of the decision itself, so decided approvals showed `decision: null` in history. The column now stores `approved` / `edited` / `rejected`; the note is kept in the audit entry.
+- Approval history bug (Phase 2): the decide handler stored the decision _note_ in the `approvals.decision` column instead of the decision itself, so decided approvals showed `decision: null` in history. The column now stores `approved` / `edited` / `rejected`; the note is kept in the audit entry.
 
 ### Verified in this release
 

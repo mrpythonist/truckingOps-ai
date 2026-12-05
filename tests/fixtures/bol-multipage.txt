@@ -1,0 +1,13 @@
+BILL OF LADING (SYNTHETIC TEST FIXTURE) - Page 1 of 2
+Shipper: Dallas Warehouse Co, Dallas, TX
+Consignee: Atlanta Retail Group, Atlanta, GA
+Load Number: RC-12345
+BOL Number: BOL-77883
+Pieces: 22
+Commodity: Paper products
+BILL OF LADING (SYNTHETIC TEST FIXTURE) - Page 2 of 2
+Weight: 42000 lbs
+Trailer: TRL-104
+Seal #: S-99215
+Freight Charges: $2,600.00
+Shipper Signature: ____________________

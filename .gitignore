@@ -51,3 +51,6 @@ coverage/
 
 # Local infrastructure data (Docker volumes)
 /infra/docker/data/
+
+# Local document storage (STORAGE_BACKEND=local, v0.5.0)
+/.storage/

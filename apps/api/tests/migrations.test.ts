@@ -7,7 +7,7 @@ describe('migrations and seed data', () => {
     await closeTestResources();
   });
 
-  it('all nineteen migrations are applied', async () => {
+  it('all twenty-six migrations are applied', async () => {
     const rows = await query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version`,
     );
@@ -31,6 +31,13 @@ describe('migrations and seed data', () => {
       '017',
       '018',
       '019',
+      '020',
+      '021',
+      '022',
+      '023',
+      '024',
+      '025',
+      '026',
     ]);
   });
 
@@ -57,8 +64,18 @@ describe('migrations and seed data', () => {
       'rate_confirmations',
       'documents',
       'document_extractions',
+      'document_versions',
+      'document_retention_policies',
+      'document_classifications',
+      'document_matches',
+      'document_discrepancies',
+      'document_collection_tasks',
       'invoices',
       'invoice_line_items',
+      'invoice_number_sequences',
+      'invoice_history',
+      'invoice_rate_checks',
+      'invoice_rate_discrepancies',
       'payments',
       'integrations',
       'integration_credentials',
@@ -105,7 +122,7 @@ describe('migrations and seed data', () => {
       'Safety',
     ]);
     const perms = await query<{ key: string }>(`SELECT key FROM permissions`);
-    expect(perms.length).toBe(38);
+    expect(perms.length).toBe(45);
     const agents = await query<{ key: string }>(`SELECT key FROM agents`);
     expect(agents.length).toBe(8);
     const workflows = await query<{ key: string }>(`SELECT key FROM workflows`);

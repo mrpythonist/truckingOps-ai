@@ -1,0 +1,10 @@
+INVOICE (SYNTHETIC TEST FIXTURE)
+Invoice #: INV-2026-442
+Invoice Date: 2026-12-13
+Bill To: ACME Freight Brokers LLC
+Load Number: RC-12345
+Amount Due: $2,700.00
+Line Haul: $2,450.00
+Fuel Surcharge: $150.00
+Payment Terms: Net 30
+Remit payment to: TruckingOps Carrier LLC

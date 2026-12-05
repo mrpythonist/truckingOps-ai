@@ -139,9 +139,9 @@ Re-provisioning (same day, ~10:50 PKT) repeated the steps above:
    `hidden_files/reprovision-2026-12-04.py`; the password is never
    printed or stored anywhere else).
 4. Redis: `CONFIG SET maxmemory 64mb`, `CONFIG SET maxmemory-policy
-   noeviction`, `CONFIG REWRITE`.
+noeviction`, `CONFIG REWRITE`.
 5. Re-applied migrations 001–010 on `truckingops_dev` (`npm run
-   db:migrate`) and verified the seed (`npm run db:seed`).
+db:migrate`) and verified the seed (`npm run db:seed`).
 6. Re-ran all Phase 1 tests: API 27/27, shared 3/3, agents 3/3 — all
    pass on the fresh databases.
 
@@ -152,6 +152,35 @@ configuration" unless the shell already had the variables.
 `apps/api/src/loadEnv.ts` now loads `.env` (existing shell variables
 win); it is imported first by `src/index.ts`, `src/db/migrate-cli.ts`,
 and `src/db/seed-cli.ts`. See CHANGELOG [0.3.0].
+
+## VM replacements 2 and 3 on 2026-12-04 (Phase 4 run)
+
+The VM was replaced twice more during the Phase 4 run (mid-afternoon
+and again ~15:45 PKT): `psql`, `redis-cli`, `tesseract`, `/etc/postgresql`
+and `/var/lib/postgresql` all gone again each time; `~` intact both
+times. The second replacement also wiped the first `apt-get update`:
+the stock `ubuntu.sources` lists TWO mirrors
+(`azure.archive.ubuntu.com` and `mirror.cogentco.com`) and the cogentco
+mirror hangs, so a plain `apt-get update` stalls for 10+ minutes. The
+fix is an azure-only sources file (see below); with it, update takes
+~12 s.
+
+Fast restore (script: goal workspace `hidden_files/restore-services.sh`):
+
+1. `.deb` packages and apt lists are cached under `~/workspace/apt-cache`
+   (23 debs: postgresql-16 + deps, redis-server + deps, tesseract-ocr +
+   deps; 19 list files). The script restores the lists, installs from
+   the cache with `--no-download` (dpkg fallback), and re-applies the
+   low-memory config, Redis limits, and the role/databases.
+2. `npm run db:migrate` from the repo root (re-applies 001–020 on the
+   fresh dev DB; the test suite migrates the test DB itself).
+3. Verify: `pg_isready`, `redis-cli PING`, `tesseract --version`
+   (5.3.4), full API suite.
+
+If the cache is ever stale (newer package versions wanted), delete
+`~/workspace/apt-cache` and re-run the apt install once, then copy
+`/var/cache/apt/archives/*.deb` and `/var/lib/apt/lists/*_Packages
+*_InRelease *_Release*` back into it.
 
 ## Notes / limitations
 

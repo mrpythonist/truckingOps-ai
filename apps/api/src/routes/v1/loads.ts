@@ -9,6 +9,8 @@ import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
 import { validateBody } from '../../middleware/validate';
 import { audit } from '../../services/auditService';
+import { getLoadCollectionSummary } from '../../services/documentCollection';
+import { getLoadPaperwork, refreshLoadDiscrepancies } from '../../services/documentMatching';
 
 /**
  * Load management (v0.4.3): manual creation, editing, status transitions,
@@ -500,6 +502,62 @@ loadsRouter.patch(
     await auditLoad(req, 'load.updated', load.id, { changed_fields: changed });
     const updated = await getLoadForRequest(req);
     res.status(200).json({ data: updated });
+  },
+);
+
+// --- Paperwork (v0.5.3) ---
+
+loadsRouter.get(
+  '/:id/paperwork',
+  requirePermission('loads:view'),
+  async (req: Request, res: Response) => {
+    const paperwork = await getLoadPaperwork(req.user!.organization_id, req.params.id);
+    res.status(200).json({
+      data: {
+        load: paperwork.load,
+        items: paperwork.items,
+        discrepancies: paperwork.discrepancies.map((d) => ({
+          id: d.id,
+          type: d.type,
+          severity: d.severity,
+          status: d.status,
+          details: d.details,
+          created_at: d.created_at,
+        })),
+        matched_documents: paperwork.matched_documents,
+      },
+    });
+  },
+);
+
+/** POST /v1/loads/:id/discrepancies/refresh — recompute load-level discrepancies. */
+loadsRouter.post(
+  '/:id/discrepancies/refresh',
+  requirePermission('loads:edit'),
+  async (req: Request, res: Response) => {
+    const rows = await refreshLoadDiscrepancies(
+      req.user!.organization_id,
+      req.params.id,
+      req.user!.id,
+    );
+    res.status(200).json({
+      data: rows.map((d) => ({
+        id: d.id,
+        type: d.type,
+        severity: d.severity,
+        status: d.status,
+        details: d.details,
+      })),
+    });
+  },
+);
+
+loadsRouter.get(
+  '/:id/collection',
+  requirePermission('loads:view'),
+  async (req: Request, res: Response) => {
+    const summary = await getLoadCollectionSummary(req.user!.organization_id, req.params.id);
+    res.status(200).json({ data: summary });
   },
 );
 

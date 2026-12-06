@@ -2,6 +2,162 @@
 
 All notable changes to TruckingOps AI are documented here. The format is based on Keep a Changelog. Versioning follows semantic versioning: PATCH for bug fixes and small improvements, MINOR for backward-compatible features, MAJOR for breaking architectural or API changes.
 
+## [0.8.4] - 2026-12-05
+
+### Added
+
+- Agent Coordination (`services/coordinationService.ts`, migration 040, `apps/agents/coordination/`): shared workflow state with optimistic concurrency (`POST /v1/coordination/state`, `expected_version`; stale writes refused 409, stored value untouched); agent handoffs (`POST /v1/coordination/handoffs`, accept/complete/fail; pending → accepted → completed, terminal states refuse moves; must go to a different known agent); deduplicated agent tasks (`POST /v1/coordination/tasks` returns `{data, created}` — the same dedupe key returns the existing task instead of a second row; atomic claim via `UPDATE ... WHERE status = 'pending'`, exactly one claimer wins; claimed → completed/failed); exception routing (`POST /v1/coordination/exception-routes`, `POST /v1/coordination/exceptions/:id/route` — exact type first, then the default route, then honestly none; role routes assign the first active holder); workflow recovery (`POST /v1/coordination/workflow-executions/:id/recover` creates a NEW running execution linked via `recovered_from_id` — the original stays failed); execution history (`GET /v1/coordination/workflow-executions[/:id]`, with agent executions). Python mirror `apps/agents/coordination/rules.py` (dedupe-key building, handoff validation, routing rules) — coordination is a shared-state service, not an agent that runs, so there is no graph or catalog entry. Web `/coordination` page (pending tasks with Claim, pending handoffs with Accept, exception routes) + nav link.
+- Permissions: `coordination:view` (Owner, Dispatcher, Office/AR Clerk, Safety), `coordination:manage` (Owner + Dispatcher).
+- Docs: `docs/AGENT_COORDINATION.md`; `docs/COORDINATION_MEASUREMENTS.md`; `docs/PHASE7_CHECKLIST.md` v0.8.4 (with exit-criteria note); API documentation §10 (coordination endpoints, later sections renumbered).
+
+### Verified in this release
+
+- New tests: `apps/api/tests/coordination.test.ts` (10) — all pass: shared-state versioning and stale-write refusal, handoff lifecycle and validation, task dedupe and atomic claim, exception routing by role with default fallback and the no-route case, recovery with the original staying failed, execution history, Dispatcher-manage / Office-view-only, cross-tenant isolation. Python `apps/agents/tests/test_coordination.py` (6) — all pass; full agent suite 150/150. `tests/migrations.test.ts` updated (40 migrations, 56 permissions). Migration 040 applied on dev; down/up round-trip verified on `truckingops_test`. Measurement script `scripts/measure-coordination.ts` (`npm run measure:coordination`): **42/42 checks correct (100.0%) across 12 synthetic scenarios** — results in `docs/coordination-measurements.json`.
+
+### Known limitations
+
+- Handoffs and tasks are created by API callers (or a future agent step); no agent graph creates them automatically yet — the coordination service is the plumbing the agents will use, not a scheduler.
+- Exception routing by role assigns the earliest-created active holder; there is no round-robin or load balancing.
+- Shared state has no TTL or expiry: a stale key stays until a writer replaces it.
+- The down migration for 040 removes both coordination permissions, the four tables, and the recovery column; stored state, handoffs, tasks, and routes are lost with it.
+
+### Security review
+
+- Every coordination query is scoped by `organization_id`; cross-tenant state, tasks, and executions return nothing (tested).
+- A Dispatcher can manage coordination but an Office/AR Clerk can only view (403 on writes, tested) — coordination writes are an operations action.
+- Optimistic concurrency means no agent or user can silently overwrite another's state: a stale version is a 409, never a lost update.
+- Recovery never rewrites history: the failed execution stays failed and the new execution links to it, so the full chain is auditable.
+- All scenarios run against synthetic test data on the test database; no real workflow, load, or exception was used.
+
+## [0.8.3] - 2026-12-05
+
+### Added
+
+- Natural Language Operations Assistant (`services/assistantService.ts`, migration 039, `apps/agents/ops_assistant/`): deterministic intent catalog of 10 intents (`POST /v1/assistant/ask`) — overdue invoices, outstanding balance, delayed loads, missing POD, load status, revenue summary, truck utilization, driver documents, exceptions summary, invoice status. No model call, no API key, $0 cost: questions are normalized and matched against regex patterns (most specific first), and answers are computed from the tenant's own database rows with parameterized queries. Every answer cites its source rows (`{source_table, row_id}`; aggregates cite contributing row ids, capped at 100 with `citations_truncated`). Every question is logged to `assistant_queries` — answered, unsupported, or rejected. Agent L graph (parse → answer → review, `POST /agents/ops-assistant/run`): same parser as pure Python functions, ends `answered`, `unsupported`, or `rejected` — an empty result set is a valid answer, never a block. Web `/assistant` page (ask box, answer with sources, supported list, history) + nav link.
+- Permissions: `assistant:ask` (Owner, Dispatcher, Office/AR Clerk, Safety). The endpoint gate is `assistant:ask`; data access is gated per intent inside the service.
+- Docs: `docs/OPERATIONS_ASSISTANT.md`; `docs/PHASE7_CHECKLIST.md` v0.8.3; API documentation §9 (assistant endpoints, later sections renumbered).
+
+### Verified in this release
+
+- New tests: `apps/api/tests/assistant.test.ts` (12) — all pass: overdue invoices with citations, outstanding balance with buckets, delayed loads and missing PODs, load status found/not-found, revenue and utilization, driver documents, exceptions summary, unsupported questions logged, SQL-injection-looking input refused (invoices table intact afterwards), Safety rejected on invoice questions while getting driver-document answers, supported list (10 intents) and history, cross-tenant isolation. Python `apps/agents/tests/test_ops_assistant.py` (10) — all pass; full agent suite 144/144. `tests/migrations.test.ts` updated (39 migrations, 54 permissions). Migration 039 applied on dev; down/up round-trip verified on `truckingops_test`.
+
+### Fixed
+
+- **CDL plural (real parser bug, found by the tests)**: the driver-documents patterns used `\bcdl\b`, which does not match "CDLs" — "Which drivers have expiring CDLs?" parsed to nothing in both the TypeScript service and the Python mirror. Both now use `\bcdls?\b`.
+- **`classifyExpiry` returns an object (real service bug, found by the tests)**: the driver-documents answer compared the returned `{ state, daysUntilExpiry }` object to the string `'valid'`, which is never equal — every driver was flagged. It now reads `.state`.
+- **Wrong negative-case role (test bug)**: the rejection test used the Dispatcher, but migration 025 granted the Dispatcher `invoices:view` — the Dispatcher legitimately gets invoice answers. The test now uses Safety, which has no `invoices:view`.
+
+### Known limitations
+
+- Ten intents only, all in English, matched by regex — phrasing outside the catalog is refused rather than interpreted. No synonym handling beyond the patterns, and no follow-up or conversational context (each question stands alone).
+- Revenue and utilization answers are for today only; there is no "last week" or date-range phrasing yet.
+- The down migration for 039 removes the `assistant:ask` permission and the question log; the log is lost with it.
+
+### Security review
+
+- No raw SQL is ever built from the question: the question only selects an intent and an identifier passed as a bound parameter to an exact-match lookup. Injection-looking input is refused as `unsupported` before parsing (tested, including `'; DROP TABLE invoices; --` and `UNION SELECT`).
+- Per-intent permission gates: a caller without the intent's data permission gets `rejected` with the permission named, never data (tested with Safety on invoice questions).
+- Every query is scoped by `organization_id`; cross-tenant questions return zeros and cross-tenant history returns nothing (tested).
+- Every question is logged with its answer and citations, so any wrong answer is traceable to the rows it rested on.
+- All scenarios run against synthetic test data on the test database; no real load, invoice, or driver record was used.
+
+## [0.8.2] - 2026-12-05
+
+### Added
+
+- Operations Intelligence Agent (`services/intelligenceService.ts`, migration 038, `apps/agents/ops_intelligence/`): daily summary (`GET /v1/intelligence/daily-summary`) and section endpoints (`/revenue`, `/utilization`, `/delayed-loads`, `/missing-pod`, `/outstanding-invoices`, `/exceptions-summary`) — every number a deterministic SQL computation over the tenant's own rows, never model-generated. Definitions: delayed = past delivery date and not delivered/invoiced/paid/cancelled (no delivery date is never delayed); missing POD = delivered/invoiced/paid load with no `pod` document; utilization = trucks assigned to a load overlapping the period / total trucks (assignment-based only); revenue = delivered-load rates + issued invoices + received payments for the period; outstanding invoices reuse the v0.8.0 aging computation unchanged. Stored report snapshots (`POST /v1/intelligence/reports`, `GET /v1/intelligence/reports[/:id]`): one row per organisation, kind, and period; regenerating replaces the snapshot. Agent K graph (gather → compute → review, `POST /agents/ops-intelligence/run`): same rules as pure Python functions, ends `ready`, `attention`, or `blocked` — never invents a number. Web `/intelligence` page (daily summary, generate form, stored reports) + nav link.
+- Permissions: `intelligence:view` (Owner, Dispatcher, Office/AR Clerk, Safety), `intelligence:generate` (Owner + Office/AR Clerk).
+- Docs: `docs/OPERATIONS_INTELLIGENCE.md`; `docs/PHASE7_CHECKLIST.md` v0.8.2; API documentation §8 (intelligence endpoints, later sections renumbered).
+
+### Verified in this release
+
+- New tests: `apps/api/tests/intelligence.test.ts` (11) — all pass: daily summary from real rows, revenue totals, utilization 0%/100%, delayed-load exclusions, missing-POD exclusions, aging reuse, exceptions summary (open only), generate + regenerate replaces, kind/period validation, Dispatcher view-only / Office generate, cross-tenant isolation. Python `apps/agents/tests/test_ops_intelligence.py` (10) — all pass; full agent suite 134/134. `tests/migrations.test.ts` updated (38 migrations, 53 permissions). Migration 038 applied on dev; down/up round-trip verified on `truckingops_test`. API + web + shared `tsc --noEmit`: clean.
+
+### Fixed
+
+- **Route paths missing the `/intelligence` prefix (found by the tests)**: the router is root-mounted (like the compliance router), so `/daily-summary` registered as `/v1/daily-summary` and every intelligence endpoint 404'd. All paths now carry the prefix.
+- **Wrong `computeAging` import (found by the tests)**: the route imported it from the intelligence service, which uses it internally but does not export it — the outstanding-invoices endpoint 500'd. It is now imported from the payment follow-up service.
+- **Missing-POD date boundary (real service bug, found by the tests)**: the query compared a `TIMESTAMPTZ` delivery date against a `DATE` (midnight), so a load delivered later the same day was wrongly excluded. The comparison is now against the end of the period day.
+- **Test helper bugs (found by the tests, in the tests)**: the test imported `app` from `../src/app` (the module exports `createApp`; `app` lives in the test helpers) and called `pool.end()` after `closeTestResources()` had already ended the pool.
+
+### Known limitations
+
+- Reports are computed on demand or stored as snapshots; no scheduled daily generation and no email delivery of the summary.
+- Utilization is assignment-based only (a truck with a load in the period counts as busy); it does not measure miles, hours, or dwell time.
+- No external benchmark: revenue and utilization have no industry comparison — the numbers are the tenant's own, nothing else.
+- The down migration for 038 removes both intelligence permissions and the reports table; stored snapshots are lost with it.
+
+### Security review
+
+- Every intelligence query is scoped by `organization_id`; cross-tenant daily summaries return zeros and cross-tenant report lists return nothing (tested).
+- A Dispatcher can view intelligence but cannot generate snapshots (403, tested) — stored reports are an Owner / Office action.
+- No number is ever model-generated or estimated: sections with no rows report zeros and empty lists, and the daily summary carries `computed_from: 'database'` so the provenance is visible in the response.
+- All scenarios run against synthetic test data on the test database; no real load, invoice, or payment was used.
+
+## [0.8.1] - 2026-12-05
+
+### Added
+
+- Compliance Monitoring Agent (`services/complianceService.ts`, migration 037, `apps/agents/compliance_agent/`): evaluation (`POST /v1/compliance/evaluate`) flags expired, expiring-soon (within 30 days), and missing driver/vehicle documents from real records — drivers from `drivers.cdl_number/cdl_expiry/medical_cert_expiry`, trucks (registration, insurance, annual inspection) and trailers (annual inspection) from recorded `compliance_documents` rows; a missing row flags missing, never a pass. Every flag carries source table + row, the rule that fired, and a named human owner (first active Safety user, else the caller). One open task per subject + kind (partial unique index), so re-running never duplicates. Missing flags carry no due date; expiry flags use the real expiry. Tasks: create / start / complete / dismiss (`done`/`dismissed` terminal, 409 on further moves); escalate opens a `compliance_flag` exception (severity high) assigned to the named owner while the task stays open. Qualification file (`GET /v1/compliance/drivers/:id/qualification-file`) is a checklist of item states — never a verdict; no response contains `verdict` or `compliant`. Audit pack (`GET /v1/compliance/audit-pack`) is live-computed with a preparation-aid disclaimer. Agent J graph (gather → evaluate → task → review, `POST /agents/compliance/run`): same rules as pure Python functions, ends `awaiting_approval`, `monitoring`, or `blocked` — never certifies. Web `/compliance` page (open tasks with start/complete/dismiss, run-evaluation button, evaluation history) + nav link.
+- Permissions: `compliance:manage` (Owner + Safety). `compliance:view` predates this version (seeded by migration 001 for Owner, Dispatcher, Safety); the Office/AR Clerk holds neither compliance key.
+- Docs: `docs/COMPLIANCE_MONITORING.md`; `docs/PHASE7_CHECKLIST.md` v0.8.1; API documentation §7 (compliance endpoints, later sections renumbered).
+
+### Verified in this release
+
+- New tests: `apps/api/tests/compliance.test.ts` (11) — all pass: evaluation flags with source/rule/owner, re-run dedupe, clean fleet, document validation + cross-tenant 404, DQF checklist with no verdict, task lifecycle incl. 409 on re-complete, escalation exception assigned to a Safety user with the task staying open, audit pack, evaluation history, Safety-manage / Dispatcher-view-only / Office-403, cross-tenant isolation. Python `apps/agents/tests/test_compliance_agent.py` (10) — all pass; full agent suite 124/124. `tests/migrations.test.ts` updated (37 migrations, 51 permissions). Migration 037 applied on dev; down/up round-trip verified on `truckingops_test`. API `tsc --noEmit`: clean.
+
+### Fixed
+
+- **DATE serialisation (found by the tests)**: pg returns DATE columns as JS Date objects, which JSON-serialise as full timestamps (`2026-11-30T00:00:00.000Z`); the service now normalises `due_date` / `issued_date` / `expiry_date` to `YYYY-MM-DD` (same issue the dispatch service hit in v0.7.2).
+- **Test helper bugs (found by the tests, in the tests)**: `seedDriver` / `seedTruck` / `seedTrailer` calls passed the whole test-org object where a UUID was expected, and `loginAs` read `body.data.id` where the users route returns `{ user }`.
+- **`test_main.py` catalog drift**: the health and catalog tests still asserted 7 agents at version 0.8.0 after Agent J was registered; updated to 8 agents, `compliance_monitoring` at 0.8.1.
+
+### Known limitations
+
+- Document rows are recorded manually (or by the caller); no scanner, OCR, or provider sync for CDL / medical / registration / insurance documents.
+- No reminder mailer: tasks are created, but nothing emails the owner — sending would go through the approval flow and the log-mode mailer.
+- No regulatory feed: the 30-day window and the required-kinds list are configuration, not a live FMCSA rule feed.
+- The down migration for 037 removes only `compliance:manage` — `compliance:view` predates this version and is left in place.
+
+### Security review
+
+- Flags are advisory only: no response in this module contains a compliance verdict, and the audit pack carries an explicit preparation-aid disclaimer.
+- Every compliance query is scoped by `organization_id`; cross-tenant document creation and reads return 404 (tested), and the Office/AR Clerk cannot view compliance data at all (403, tested).
+- Tasks are never silently duplicated or silently resolved: one open task per subject + kind, terminal states refuse further moves, and escalation leaves the task open.
+- All scenarios run against synthetic test data on the test database; no real driver, vehicle, or document record was used.
+
+## [0.8.0] - 2026-12-05
+
+### Added
+
+- Payment Follow-up Agent (`services/paymentFollowupService.ts`, migration 036, `apps/agents/payment_followup/`): AR aging report (`GET /v1/payments/ar-aging`) computed from real due dates and received payments — buckets 0-30, 31-45, 46-60, 60+ (more than 60 days overdue), plus not-due and unaged (no due date) reported separately and never placed in an overdue bucket; zero-balance invoices excluded. Overdue list (`GET /v1/payments/overdue`), most overdue first. Payment follow-up drafts (`POST /v1/payments/followups`) built only from invoice facts (invoice number, load number, total, paid, balance due, due date, days overdue; recipient from the rate confirmation billing email, falling back to the broker email) — refused (409) without a due date, balance due, or billing email, for an invoice not yet due, or for a duplicate open follow-up of the same kind (one open follow-up per invoice and kind, partial unique index). Follow-up scheduling (`scheduled_for`; `GET /v1/payments/followups/due` lists drafts scheduled for today or earlier). Approval before any send (`payment_followup` subject, MFA step-up, `edited` refused; approval executes through the log-mode mailer, never actually sent). Dispute escalation (`POST /v1/payments/followups/:id/escalate-dispute`, note required): invoice moves to `disputed` through the status machine and a `payment_dispute` exception (severity high) opens, linked to the invoice. Agent I graph (gather → identify → draft → review, `POST /agents/payment-followup/run`): same aging rules as pure Python functions, drafts from structured invoice rows, ends `awaiting_approval`, `clean`, or `blocked` — never sends, changes an invoice, or escalates. Invoice detail page gains a Payment follow-ups section (history, prepare-draft form, request-approval action).
+- Permissions: `payments:manage` (Owner + Office/AR Clerk). `payments:view` predates this version (seeded by migration 001 for the Office/AR Clerk); the Dispatcher holds neither payment key — migration 001 gives Dispatchers no payment detail, and this version keeps that rule.
+- Docs: `docs/PAYMENT_FOLLOWUP.md`; `docs/PHASE7_CHECKLIST.md` (created); API documentation §6 (payment endpoints).
+
+### Verified in this release
+
+- New tests: `apps/api/tests/paymentFollowups.test.ts` (11) — all pass: bucket boundaries from real due dates and payments (including a partial payment), overdue ordering, draft facts, duplicate refusal, no-due-date / no-balance / no-email / not-yet-due refusals, approval logging via log-mode + rejection with exception, `edited` refused, dispute escalation, scheduled-due list + cancel, Dispatcher 403 and cross-tenant isolation. Python `apps/agents/tests/test_payment_followup.py` (10) — all pass; full agent suite 114/114. `tests/migrations.test.ts` updated (36 migrations, 50 permissions). Migration 036 applied on dev; down/up round-trip verified on `truckingops_test`. API + web + shared `tsc --noEmit`: clean.
+
+### Fixed
+
+- **Aging query errors (found by the tests)**: the aging query used invalid `DATE $2` syntax and was missing its `GROUP BY` — both fixed, buckets now compute from real data.
+- **Approvals CHECK missing `payment_followup`**: the `approvals.subject_type` CHECK predated the new subject type, so request-approval failed with 500. Migration 036 extends it.
+- **Exceptions CHECK missing `communication_failed`**: migration 036 originally copied the migration 034 exceptions list and dropped the `communication_failed` type migration 035 had added; the list now carries all 13 types forward.
+
+### Known limitations
+
+- No live email sending (`EMAIL_MODE=log` only); approved follow-ups are logged, never sent.
+- No automatic sender: a scheduled follow-up is a dated draft, not a queued send.
+- No factoring API and no QuickBooks pull-back: a payment recorded in QuickBooks does not reach the platform until someone records it here.
+- The down migration for 036 requires deleting `payment_dispute` exceptions first (same data-dependency as migrations 034/035), and removes only `payments:manage` — `payments:view` predates this version and is left in place.
+
+### Security review
+
+- Aging and drafts read only the caller's own tenant: every query is scoped by `organization_id`, and cross-tenant follow-up reads return nothing (tested).
+- A Dispatcher cannot prepare follow-ups or read the aging report (403, tested) — no payment detail leaks to the operations role.
+- Follow-up text cannot be edited through the approval: `edited` decisions are refused, so the approved text is always the generated text from invoice facts.
+- All scenarios run against synthetic test data on the test database; no real customer invoice, broker, or payment was used.
+
 ## [0.7.5] - 2026-12-05
 
 ### Added

@@ -274,7 +274,7 @@ Acceptance criteria:
 - Unusual broker requests are escalated as exceptions and never answered
   with a commitment.
 
-## Phase 7: Payment, Compliance & Business Intelligence (v0.8.0–v0.8.4) — NOT STARTED
+## Phase 7: Payment, Compliance & Business Intelligence (v0.8.0–v0.8.4) — COMPLETE 2026-12-05
 
 - **v0.8.0 Payment Follow-up Agent:** invoice aging, outstanding-payment
   tracking, overdue identification, reminder preparation, follow-up
@@ -305,6 +305,8 @@ Acceptance criteria:
   citations.
 - Compliance flags carry source, timestamp, rule, and a named human owner;
   no compliance verdict is ever produced.
+
+**COMPLETE 2026-12-05 (built and verified locally, NOT pushed — push gate).** v0.8.0 Payment Follow-up Agent (AR aging 0–30/31–45/46–60/60+, overdue list, drafts from invoice facts only, approval before any send, dispute escalation, Agent I); v0.8.1 Compliance Monitoring Agent (document tracking, 30-day expiry window, DQF checklist with states but never a verdict, audit-pack preparation aid, Agent J); v0.8.2 Operations Intelligence Agent (daily summary, revenue, utilization, delayed loads, missing POD, outstanding invoices, exception summaries — all numbers computed from the database, Agent K); v0.8.3 Natural Language Operations Assistant (deterministic 10-intent parser, per-intent permission gates, injection-looking input refused, every answer cited, Agent L); v0.8.4 Agent Coordination (versioned shared state with optimistic concurrency, handoffs, deduplicated tasks with atomic claim, exception routing, recovery that never rewrites history, execution history; measurement 42/42 checks, 100.0%). Migrations 036–040 on real PostgreSQL 16 (down/up round-trips verified on `truckingops_test`). 407 API tests + 3 shared + 150 agent tests pass; `next build` passes. Exit criteria met locally. Evidence: CHANGELOG [0.8.0]–[0.8.4], docs/PHASE7_CHECKLIST.md, PROJECT_STATUS.md. Next: Phase 8 Complete GaaS Commercial Platform (v0.9.0–v0.9.5) — do NOT start until Aqib approves the Phase 7 push.
 
 ## Phase 8: Complete GaaS Commercial Platform (v0.9.0–v0.9.5) — NOT STARTED
 

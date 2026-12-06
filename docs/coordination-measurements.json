@@ -1,0 +1,346 @@
+{
+  "generated_at": "2026-12-05T11:24:31.179Z",
+  "scenarios": 12,
+  "checks": 42,
+  "passed": 42,
+  "accuracy_percent": 100,
+  "failed": [],
+  "results": [
+    {
+      "name": "duplicate-prevention-same-key",
+      "checks": [
+        {
+          "name": "first create http",
+          "expected": "201",
+          "actual": "201",
+          "pass": true
+        },
+        {
+          "name": "second create http",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        },
+        {
+          "name": "second create reports not created",
+          "expected": "false",
+          "actual": "false",
+          "pass": true
+        },
+        {
+          "name": "same task id",
+          "expected": "2e746cef-9a0a-4d8c-9c70-8aab86cba779",
+          "actual": "2e746cef-9a0a-4d8c-9c70-8aab86cba779",
+          "pass": true
+        },
+        {
+          "name": "one row stored",
+          "expected": "1",
+          "actual": "1",
+          "pass": true
+        }
+      ],
+      "passed": 5,
+      "total": 5
+    },
+    {
+      "name": "duplicate-prevention-different-keys",
+      "checks": [
+        {
+          "name": "two rows stored",
+          "expected": "2",
+          "actual": "2",
+          "pass": true
+        }
+      ],
+      "passed": 1,
+      "total": 1
+    },
+    {
+      "name": "atomic-claim",
+      "checks": [
+        {
+          "name": "first claim http",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        },
+        {
+          "name": "first claim status",
+          "expected": "claimed",
+          "actual": "claimed",
+          "pass": true
+        },
+        {
+          "name": "second claim refused",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        },
+        {
+          "name": "claimer recorded",
+          "expected": "8d52bdf4-65b1-4b6c-a679-ece09548b8a0",
+          "actual": "8d52bdf4-65b1-4b6c-a679-ece09548b8a0",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    },
+    {
+      "name": "task-lifecycle",
+      "checks": [
+        {
+          "name": "complete from pending refused",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        },
+        {
+          "name": "complete from claimed ok",
+          "expected": "200",
+          "actual": "200",
+          "pass": true
+        },
+        {
+          "name": "completed status",
+          "expected": "completed",
+          "actual": "completed",
+          "pass": true
+        },
+        {
+          "name": "move after terminal refused",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    },
+    {
+      "name": "handoff-lifecycle",
+      "checks": [
+        {
+          "name": "created pending",
+          "expected": "pending",
+          "actual": "pending",
+          "pass": true
+        },
+        {
+          "name": "accepted",
+          "expected": "accepted",
+          "actual": "accepted",
+          "pass": true
+        },
+        {
+          "name": "completed",
+          "expected": "completed",
+          "actual": "completed",
+          "pass": true
+        },
+        {
+          "name": "move after terminal refused",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    },
+    {
+      "name": "handoff-validation",
+      "checks": [
+        {
+          "name": "complete from pending refused",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        },
+        {
+          "name": "unknown agent refused",
+          "expected": "400",
+          "actual": "400",
+          "pass": true
+        },
+        {
+          "name": "same-agent handoff refused",
+          "expected": "400",
+          "actual": "400",
+          "pass": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    {
+      "name": "stale-version-conflict",
+      "checks": [
+        {
+          "name": "second write version",
+          "expected": "2",
+          "actual": "2",
+          "pass": true
+        },
+        {
+          "name": "stale write refused",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        },
+        {
+          "name": "stored value untouched",
+          "expected": "validated",
+          "actual": "validated",
+          "pass": true
+        },
+        {
+          "name": "stored version unchanged",
+          "expected": "2",
+          "actual": "2",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    },
+    {
+      "name": "state-versioning",
+      "checks": [
+        {
+          "name": "first version",
+          "expected": "1",
+          "actual": "1",
+          "pass": true
+        },
+        {
+          "name": "second version",
+          "expected": "2",
+          "actual": "2",
+          "pass": true
+        }
+      ],
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "name": "exception-routing-role",
+      "checks": [
+        {
+          "name": "route found",
+          "expected": "rate_mismatch",
+          "actual": "rate_mismatch",
+          "pass": true
+        },
+        {
+          "name": "assigned to the Safety user",
+          "expected": "01b7cf39-dc84-47a3-b6ee-738cc73e6508",
+          "actual": "01b7cf39-dc84-47a3-b6ee-738cc73e6508",
+          "pass": true
+        }
+      ],
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "name": "exception-routing-default-and-none",
+      "checks": [
+        {
+          "name": "fallback route is the default",
+          "expected": "true",
+          "actual": "true",
+          "pass": true
+        },
+        {
+          "name": "fallback assigns the Safety user",
+          "expected": "a46cdc6c-a598-4076-a340-d1d7a7efff07",
+          "actual": "a46cdc6c-a598-4076-a340-d1d7a7efff07",
+          "pass": true
+        },
+        {
+          "name": "no route returns null",
+          "expected": "null",
+          "actual": "null",
+          "pass": true
+        },
+        {
+          "name": "no route leaves unassigned",
+          "expected": "null",
+          "actual": "null",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    },
+    {
+      "name": "workflow-recovery",
+      "checks": [
+        {
+          "name": "recovery http",
+          "expected": "201",
+          "actual": "201",
+          "pass": true
+        },
+        {
+          "name": "new execution running",
+          "expected": "running",
+          "actual": "running",
+          "pass": true
+        },
+        {
+          "name": "linked to the failed one",
+          "expected": "9d23d8a2-0890-41ea-af02-01433936a82c",
+          "actual": "9d23d8a2-0890-41ea-af02-01433936a82c",
+          "pass": true
+        },
+        {
+          "name": "original stays failed",
+          "expected": "failed",
+          "actual": "failed",
+          "pass": true
+        },
+        {
+          "name": "recovering a running execution refused",
+          "expected": "409",
+          "actual": "409",
+          "pass": true
+        }
+      ],
+      "passed": 5,
+      "total": 5
+    },
+    {
+      "name": "history-completeness",
+      "checks": [
+        {
+          "name": "both executions listed",
+          "expected": "2",
+          "actual": "2",
+          "pass": true
+        },
+        {
+          "name": "recovered execution first",
+          "expected": "7fbeb3c5-9412-44cf-a9f2-ac54a845f1ff",
+          "actual": "7fbeb3c5-9412-44cf-a9f2-ac54a845f1ff",
+          "pass": true
+        },
+        {
+          "name": "single execution carries agent executions",
+          "expected": "yes",
+          "actual": "yes",
+          "pass": true
+        },
+        {
+          "name": "other tenant sees none",
+          "expected": "0",
+          "actual": "0",
+          "pass": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    }
+  ]
+}

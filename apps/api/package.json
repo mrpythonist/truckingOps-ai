@@ -51,6 +51,7 @@
     "measure:document-agent": "tsx --env-file=../../.env scripts/measure-document-agent.ts",
     "measure:invoice-automation": "NODE_ENV=test tsx --env-file=../../.env scripts/measure-invoice-automation.ts",
     "measure:tracking-reliability": "NODE_ENV=test tsx --env-file=../../.env scripts/measure-tracking-reliability.ts",
+    "measure:coordination": "NODE_ENV=test tsx --env-file=../../.env scripts/measure-coordination.ts",
     "start": "node dist/index.js",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -347,6 +347,59 @@ One row per metered unit of work, or an aggregated daily rollup per tenant per m
 - `id UUID PK`, `type TEXT NOT NULL` (contact, demo), `name TEXT NOT NULL`, `email TEXT NOT NULL`, `company TEXT`, `fleet_size INT` (nullable, > 0), `message TEXT`, `status TEXT NOT NULL DEFAULT 'new'` (new, contacted, closed), `created_at`, `updated_at`.
 - No organization: pre-customer enquiries. Index: `status`, `created_at`.
 
+### 4.12 Payment follow-up, compliance, intelligence, assistant, coordination (added in Phase 7, migrations 036–040)
+
+**payment_followups** (036)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `invoice_id UUID NOT NULL FK`, `kind TEXT NOT NULL` (reminder, overdue_notice, dispute_notice, final_notice), `status TEXT NOT NULL DEFAULT 'draft'` (draft, pending_approval, approved, sent, cancelled), `scheduled_for DATE`, `recipient_email TEXT NOT NULL`, `subject TEXT NOT NULL`, `body TEXT NOT NULL`, `approved_by UUID`, `sent_at TIMESTAMPTZ`, `created_by UUID NOT NULL`, `created_at`, `updated_at`.
+- Partial unique index: one open follow-up per (organization_id, invoice_id, kind) while status is draft/pending_approval/approved. `payment_dispute` added to the `exceptions.type` CHECK; `payment_followup` added to the `approvals.subject_type` CHECK. Permission: `payments:manage` (Owner + Office/AR Clerk; `payments:view` predates from migration 001).
+
+**compliance_documents** (037)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `driver_id UUID FK`, `truck_id UUID FK`, `trailer_id UUID FK` (exactly one subject: `num_nonnulls(...) = 1`), `kind TEXT NOT NULL` (cdl, medical_certificate, drug_test, vehicle_registration, vehicle_insurance, annual_inspection, other), `document_name TEXT`, `expiry_date DATE`, `issued_date DATE`, `notes TEXT`, `created_by UUID NOT NULL`, `created_at`, `updated_at`.
+
+**compliance_tasks** (037)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `subject_type TEXT NOT NULL` (driver, truck, trailer), `subject_id UUID NOT NULL`, `kind TEXT NOT NULL` (cdl_renewal, medical_renewal, drug_test, registration_renewal, insurance_renewal, inspection_due, dqf_review, audit_preparation), `title TEXT NOT NULL`, `due_date DATE`, `status TEXT NOT NULL DEFAULT 'open'` (open, in_progress, done, dismissed), `owner_id UUID`, `created_by UUID NOT NULL`, `created_at`, `updated_at`.
+- Partial unique index: one open task per (organization_id, subject_type, subject_id, kind).
+
+**compliance_evaluations** (037)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `flags JSONB NOT NULL`, `tasks_created INT NOT NULL DEFAULT 0`, `tasks_existing INT NOT NULL DEFAULT 0`, `drivers_checked INT`, `trucks_checked INT`, `trailers_checked INT`, `evaluated_by UUID NOT NULL`, `created_at`.
+
+**operations_reports** (038)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `kind TEXT NOT NULL` (daily_summary, revenue, utilization, delayed_loads, missing_pod, outstanding_invoices, exceptions_summary), `period_start DATE NOT NULL`, `period_end DATE NOT NULL`, `payload JSONB NOT NULL` (always includes `computed_from: 'database'`), `generated_by UUID NOT NULL`, `created_at`, `updated_at`.
+- Unique (organization_id, kind, period_start, period_end): regenerating the same kind+period replaces the snapshot. Permissions: `intelligence:view`, `intelligence:generate`.
+
+**assistant_queries** (039)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `question TEXT NOT NULL`, `intent TEXT` (NULL when unsupported), `status TEXT NOT NULL` (answered, unsupported, rejected), `answer JSONB`, `citations JSONB` (array of `{source_table, row_id}`, capped at 100 with `citations_truncated`), `asked_by UUID NOT NULL`, `created_at`.
+- Permission: `assistant:ask`.
+
+**shared_workflow_state** (040)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `subject_type TEXT NOT NULL`, `subject_id UUID NOT NULL`, `state_key TEXT NOT NULL`, `state_value JSONB NOT NULL`, `version INT NOT NULL DEFAULT 1`, `updated_by UUID NOT NULL`, `created_at`, `updated_at`.
+- Unique (organization_id, subject_type, subject_id, state_key); optimistic concurrency on `version`.
+
+**agent_handoffs** (040)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `from_agent TEXT NOT NULL`, `to_agent TEXT NOT NULL` (CHECK from_agent <> to_agent), `subject_type TEXT NOT NULL`, `subject_id UUID NOT NULL`, `payload JSONB NOT NULL DEFAULT '{}'`, `status TEXT NOT NULL DEFAULT 'pending'` (pending, accepted, completed, failed), `created_by UUID NOT NULL`, `created_at`, `updated_at`.
+
+**agent_tasks** (040)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `agent TEXT NOT NULL`, `subject_type TEXT NOT NULL`, `subject_id UUID NOT NULL`, `dedupe_key TEXT NOT NULL`, `payload JSONB NOT NULL DEFAULT '{}'`, `status TEXT NOT NULL DEFAULT 'pending'` (pending, claimed, completed, failed), `claimed_by UUID`, `created_by UUID NOT NULL`, `created_at`, `updated_at`.
+- Unique (organization_id, dedupe_key); claim is an atomic `UPDATE ... WHERE status = 'pending'`.
+
+**exception_routes** (040)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `exception_type TEXT NOT NULL`, `role_id UUID FK`, `user_id UUID FK` (CHECK role_id OR user_id NOT NULL), `is_default BOOLEAN NOT NULL DEFAULT false`, `created_at`, `updated_at`.
+- Unique (organization_id, exception_type); partial unique index for one default route per organization. Permissions: `coordination:view`, `coordination:manage`.
+
+**workflow_executions.recovered_from_id** (040)
+
+- `recovered_from_id UUID FK → workflow_executions.id` (nullable): a recovery creates a NEW running execution linked to the failed one; the original stays failed.
+
 ## 5. Migration plan (Phase 1 — implemented 2026-12-04)
 
 Migrations are numbered and applied in order. All 10 applied on PostgreSQL 16.15 on 2026-12-04; full down/up round-trip verified on the test database.
@@ -373,3 +426,13 @@ Seed data in migrations is limited to roles, permissions, agents, and workflows.
 15. `015` approval policies: `approval_policies` (v0.3.4).
 16. `016` notification preferences + `activity:view` permission: `notification_preferences` (v0.3.5).
 17. `017` support: `support_tickets`, `support_ticket_messages`, `internal_notes` (v0.3.6).
+
+## 7. Migration plan (Phase 7 — implemented 2026-12-05)
+
+36. `036` payment follow-up: `payment_followups`, `payment_dispute` exception type, `payment_followup` approval subject, `payments:manage` permission (v0.8.0).
+37. `037` compliance monitoring: `compliance_documents`, `compliance_tasks`, `compliance_evaluations`, `compliance:manage` permission (v0.8.1).
+38. `038` operations intelligence: `operations_reports`, `intelligence:view` + `intelligence:generate` permissions (v0.8.2).
+39. `039` operations assistant: `assistant_queries`, `assistant:ask` permission (v0.8.3).
+40. `040` agent coordination: `shared_workflow_state`, `agent_handoffs`, `agent_tasks`, `exception_routes`, `workflow_executions.recovered_from_id`, `coordination:view` + `coordination:manage` permissions (v0.8.4).
+
+All 40 migrations applied on PostgreSQL 16.15 on 2026-12-05; 036–040 down/up round-trips verified on the test database. Total permission keys: 56.

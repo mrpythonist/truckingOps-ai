@@ -174,10 +174,99 @@ See [SECURITY.md](SECURITY.md) and [docs/DOCUMENT_INFRASTRUCTURE.md](docs/DOCUME
 | `/invoices/:id/mark-sent` | POST | Confirm the broker/factor received a submitted invoice (submitted -> sent) |
 | `/invoices/:id/payments` | POST | Record a payment against an invoice (submitted/sent/due/overdue only) |
 | `/invoices/:id/history` | GET | Append-only status history |
+| `/payments/ar-aging` | GET | AR aging report (v0.8.0): buckets 0-30 / 31-45 / 46-60 / 60+ days overdue from real due dates, plus not-due and unaged (no due date); balance = total minus received payments |
+| `/payments/overdue` | GET | Invoices past due with a balance, most overdue first (v0.8.0) |
+| `/payments/followups` | POST | Prepare a draft payment follow-up from invoice facts (v0.8.0): 409 without a due date, balance due, or billing email; 409 for a duplicate open follow-up of the same kind |
+| `/payments/followups` | GET | List follow-ups, filter by `invoice_id`, `status` |
+| `/payments/followups/due` | GET | Draft follow-ups scheduled for today or earlier (v0.8.0) |
+| `/payments/followups/:id` | GET | One follow-up |
+| `/payments/followups/:id/request-approval` | POST | Draft -> pending_approval in the Approval Center (`payment_followup`, MFA step-up; approval logs the message, never sends it) |
+| `/payments/followups/:id/escalate-dispute` | POST | Invoice -> disputed + `payment_dispute` exception (note required) |
+| `/payments/followups/:id/cancel` | POST | Cancel a draft or pending follow-up |
 
-Invoice statuses: `draft`, `pending_approval`, `approved`, `submitted`, `sent`, `due`, `overdue`, `paid`, `disputed`, `void`. The due-date clock starts at invoice issue (issue date + payment terms from the rate confirmation), never at delivery alone. `paid` is reached only when recorded payments cover the total. Aging buckets (`current`, `0-30`, `31-45`, `46-60`, `60+`) are derived from the due date on every invoice response.
+Invoice statuses: `draft`, `pending_approval`, `approved`, `submitted`, `sent`, `due`, `overdue`, `paid`, `disputed`, `void`. The due-date clock starts at invoice issue (issue date + payment terms from the rate confirmation), never at delivery alone. `paid` is reached only when recorded payments cover the total. Aging buckets (`current`, `0-30`, `31-45`, `46-60`, `60+`) are derived from the due date on every invoice response. The v0.8.0 AR aging report uses the same buckets with explicit definitions: 0-30, 31-45, 46-60, and 60+ (more than 60 days overdue); invoices not yet due are `not_due` and invoices with no due date are `unaged` — neither is ever placed in an overdue bucket.
 
-## 7. Approvals (implemented v0.3.4; document previews in Phase 4, timed auto-escalation in Phase 3)
+## 7. Compliance monitoring (implemented v0.8.1)
+
+Flags only — never a compliance verdict or certification. Every flag carries its source table and row, the rule that fired, and a named human owner.
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/compliance/evaluate` | POST | Run the evaluation: flags expiring/missing documents, open named-owner tasks (one open task per subject + kind, never duplicated), evaluation row (v0.8.1) |
+| `/compliance/evaluations` | GET | Evaluation history, latest first (v0.8.1) |
+| `/compliance/documents` | POST | Record a document (exactly one of driver / truck / trailer; subject must exist in the tenant) |
+| `/compliance/documents` | GET | List documents, filter by subject |
+| `/compliance/tasks` | POST | Create a manual task |
+| `/compliance/tasks` | GET | List tasks, filter by `status`, `kind`, subject |
+| `/compliance/tasks/:id` | GET | One task |
+| `/compliance/tasks/:id/start` | POST | open -> in_progress |
+| `/compliance/tasks/:id/complete` | POST | -> done (terminal; further moves refused with 409) |
+| `/compliance/tasks/:id/dismiss` | POST | -> dismissed (terminal) |
+| `/compliance/tasks/:id/escalate` | POST | Open a `compliance_flag` exception (severity high) assigned to the named owner; the task stays open — escalation is not resolution |
+| `/compliance/drivers/:id/qualification-file` | GET | Checklist of item states (present / expired / expiring_soon / missing) — never a verdict |
+| `/compliance/audit-pack` | GET | Live-computed drivers, trucks, trailers, tasks, open exceptions + a preparation-aid disclaimer |
+
+Expiring soon means within 30 days. Missing means no document row exists for a required kind — a missing flag carries no due date. Drivers: CDL (`drivers.cdl_number` / `cdl_expiry`) and medical certificate (`drivers.medical_cert_expiry`). Trucks: registration, insurance, annual inspection from recorded documents. Trailers: annual inspection from recorded documents. Permissions: `compliance:manage` (Owner + Safety), `compliance:view` (Owner, Dispatcher, Safety); the Office/AR Clerk holds neither key.
+
+## 8. Operations intelligence (implemented v0.8.2)
+
+Every number is a deterministic SQL computation over the tenant's own database rows — never model-generated, never estimated. A section with no rows reports zeros and empty lists.
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/intelligence/daily-summary` | GET | Full summary for a day (`?date=`) or range (`?start=&end=`): loads, revenue, utilization, delayed loads, missing PODs, outstanding invoices, exceptions (v0.8.2) |
+| `/intelligence/revenue` | GET | Delivered-load rates, issued invoices, received payments for the period |
+| `/intelligence/utilization` | GET | Trucks assigned to a load overlapping the period / total trucks |
+| `/intelligence/delayed-loads` | GET | Loads past delivery date, not yet delivered (`days_late` in whole days) |
+| `/intelligence/missing-pod` | GET | Delivered / invoiced / paid loads with no `pod` document |
+| `/intelligence/outstanding-invoices` | GET | AR aging report (v0.8.0 computation) |
+| `/intelligence/exceptions-summary` | GET | Open exceptions by type and severity |
+| `/intelligence/reports` | POST | Generate + store a snapshot (`kind`, `period_start`, `period_end`); regenerating the same kind + period replaces it |
+| `/intelligence/reports` | GET | Stored snapshots, filter by `kind` |
+| `/intelligence/reports/:id` | GET | One stored snapshot |
+
+Delayed = past delivery date and status not delivered / invoiced / paid / cancelled; a load with no delivery date is never delayed. Utilization is assignment-based only (a truck with a load in the period counts as busy) — no miles, hours, or dwell time. Permissions: `intelligence:view` (Owner, Dispatcher, Office/AR Clerk, Safety), `intelligence:generate` (Owner + Office/AR Clerk).
+
+## 9. Operations assistant (implemented v0.8.3)
+
+Deterministic, not a free-form LLM: questions match an allowlisted intent catalog of 10 intents; answers are computed from the tenant's own database rows with parameterized queries. No model call, no API key. Every answer cites its source rows.
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/assistant/ask` | POST | Ask a question (logged; returns intent, status `answered` / `unsupported` / `rejected`, answer, citations) |
+| `/assistant/history` | GET | The tenant's question history, latest first |
+| `/assistant/supported` | GET | The intent catalog with example questions |
+
+Intents: `overdue_invoices`, `outstanding_balance`, `delayed_loads`, `missing_pod`, `load_status`, `revenue_summary`, `truck_utilization`, `driver_documents`, `exceptions_summary`, `invoice_status`. Each intent has a data permission gate (e.g. invoice questions need `invoices:view`); a caller without it gets `rejected` with the permission named, never data. Injection-looking input is refused as `unsupported` before parsing. Permission: `assistant:ask` (Owner, Dispatcher, Office/AR Clerk, Safety).
+
+## 10. Agent coordination (implemented v0.8.4)
+
+Shared workflow state with optimistic concurrency, agent handoffs, deduplicated tasks with atomic claims, exception routing, and workflow recovery. Recovery never rewrites history: it creates a new execution row linked to the failed one.
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/coordination/state` | POST | Set a shared state value (with optional `expected_version`; stale version refused 409) |
+| `/coordination/state` | GET | Read shared state (`subject_type`, `subject_id`, optional `state_key`) |
+| `/coordination/handoffs` | POST | Create a handoff (must go to a different known agent) |
+| `/coordination/handoffs` | GET | List handoffs, filter by `status` / `to_agent` / `from_agent` |
+| `/coordination/handoffs/:id/accept` | POST | pending → accepted |
+| `/coordination/handoffs/:id/complete` | POST | accepted → completed |
+| `/coordination/handoffs/:id/fail` | POST | → failed |
+| `/coordination/tasks` | POST | Create a task (dedupe: returns `{data, created}`; same key returns the existing task) |
+| `/coordination/tasks` | GET | List tasks, filter by `status` / `agent` |
+| `/coordination/tasks/:id/claim` | POST | Atomically claim a pending task (exactly one claimer wins) |
+| `/coordination/tasks/:id/complete` | POST | claimed → completed |
+| `/coordination/tasks/:id/fail` | POST | claimed → failed |
+| `/coordination/exception-routes` | POST | Set (upsert) a route for an exception type (role or user, optional default) |
+| `/coordination/exception-routes` | GET | List routes |
+| `/coordination/exceptions/:id/route` | POST | Route an exception via its route (exact type, then default, then none) |
+| `/coordination/workflow-executions` | GET | Execution history, latest first |
+| `/coordination/workflow-executions/:id` | GET | One execution with its agent executions |
+| `/coordination/workflow-executions/:id/recover` | POST | Recover a failed execution (new running row, linked via `recovered_from_id`) |
+
+Permissions: `coordination:view` (Owner, Dispatcher, Office/AR Clerk, Safety), `coordination:manage` (Owner + Dispatcher).
+
+## 11. Approvals (implemented v0.3.4; document previews in Phase 4, timed auto-escalation in Phase 3)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -188,7 +277,7 @@ Invoice statuses: `draft`, `pending_approval`, `approved`, `submitted`, `sent`, 
 
 Rules: an approval is for a specific payload version. Approving an edited draft approves the edited version, and the edits are stored. Rejecting an approval creates an exception for the workflow to handle. Approval decisions are immutable once recorded. Invoice approvals (`invoice_draft`, `invoice_submission`) do not support `edited` decisions — an edit stored on the approval would never reach the invoice, so the approver approves, rejects, or returns the draft for changes. Deciding any approval requires MFA step-up (`totp_enabled`). An enabled financial approval policy (`approval_policies`, v0.3.4) is enforced at decision time: its `required_role_id` must match the decider's role (403 otherwise); a missing or disabled policy means anyone with `approvals:decide` may decide (v0.6.6). Approving an `invoice_submission` executes the submission after the decision commits (QuickBooks sync, email, or recorded manual/factoring step); the outcome is returned as `submission_execution` on the decide response, and a failed execution is recorded on the submission for retry — approval is not delivery. Invoice preparation accuracy is measured end to end by `npm run measure:invoice-automation` (16 scenarios, 54 checks, 100.0% at v0.6.6 — see `docs/INVOICE_AUTOMATION_MEASUREMENTS.md`).
 
-## 8. Exceptions (implemented v0.3.3; creation is by agents/system in Phase 3+)
+## 12. Exceptions (implemented v0.3.3; creation is by agents/system in Phase 3+)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -198,7 +287,7 @@ Rules: an approval is for a specific payload version. Approving an edited draft 
 | `/exceptions/:id/resolve` | POST | Resolve with a resolution note (audited) |
 | `/exceptions/:id/dismiss` | POST | Dismiss with a reason (audited; Owner only) |
 
-## 9. Integrations (PLANNED)
+## 13. Integrations (PLANNED)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -215,7 +304,7 @@ Providers in v1: `gmail`, `outlook`, `quickbooks`, `samsara`, `motive`, `webhook
 
 QuickBooks Online is implemented (v0.6.4) under `/v1/accounting/quickbooks`, not `/v1/integrations`: connection status, authorize, OAuth callback, disconnect, customer mappings, per-invoice sync + retry + status, and sync runs. No live QuickBooks account is connected; the adapter is stub-tested. See [ACCOUNTING_INTEGRATION.md](docs/ACCOUNTING_INTEGRATION.md).
 
-## 10. Agents and workflows (agents implemented v0.3.2; workflows implemented v0.3.3)
+## 14. Agents and workflows (agents implemented v0.3.2; workflows implemented v0.3.3)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -228,7 +317,7 @@ QuickBooks Online is implemented (v0.6.4) under `/v1/accounting/quickbooks`, not
 
 Agent configuration covers: enabled/disabled, approval policy per action category, cost budget, model selection where offered. Disabling an agent stops new runs; in-flight runs finish or are cancelled by a human.
 
-## 11. Activity, notifications, and analytics (activity and notifications implemented v0.3.5; analytics deferred — no provider configured)
+## 15. Activity, notifications, and analytics (activity and notifications implemented v0.3.5; analytics deferred — no provider configured)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -243,7 +332,7 @@ Agent configuration covers: enabled/disabled, approval policy per action categor
 
 Analytics endpoints return aggregates computed from real data. They never return fabricated or placeholder figures. An empty tenant returns zeros and empty series, stated as such.
 
-## 12. Subscriptions and usage (PLANNED)
+## 16. Subscriptions and usage (PLANNED)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -251,16 +340,16 @@ Analytics endpoints return aggregates computed from real data. They never return
 | `/usage` | GET | Usage for the current period: agent executions, documents processed, LLM tokens, API requests, storage |
 | `/usage/costs` | GET | Cost breakdown per agent and per workflow (Owner only) |
 
-## 13. Webhooks out (PLANNED)
+## 17. Webhooks out (PLANNED)
 
 Tenants can register outbound webhook endpoints to receive events (`load.approved`, `invoice.submitted`, `payment.received`, `exception.created`, `approval.requested`). Outbound webhooks are signed with a per-tenant secret, retried with backoff, and delivered at most once per attempt with idempotency keys. This is a Phase 2 feature; it is listed here so the event names are stable from the start.
 
-## 14. Versioning and deprecation
+## 18. Versioning and deprecation
 
 - The API is versioned in the URL (`/v1`). Backward-compatible additions (new fields, new endpoints) do not require a new version.
 - Breaking changes require a new version and a migration note. The old version is supported for at least 90 days after the new version is announced, and the deprecation is communicated in the changelog and in a `Deprecation` response header.
 
-## 15. Marketing (implemented v0.3.0)
+## 19. Marketing (implemented v0.3.0)
 
 | Endpoint | Method | Purpose |
 |---|---|---|

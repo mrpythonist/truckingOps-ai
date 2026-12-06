@@ -87,6 +87,16 @@ interface Submission {
   created_at: string;
 }
 
+interface Followup {
+  id: string;
+  kind: string;
+  status: string;
+  recipient: string;
+  subject: string;
+  scheduled_for: string | null;
+  created_at: string;
+}
+
 interface InvoiceDetail {
   id: string;
   invoice_number: string;
@@ -121,6 +131,9 @@ export default function InvoiceDetailPage() {
   const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [gaps, setGaps] = useState<Gap[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [followups, setFollowups] = useState<Followup[]>([]);
+  const [followupKind, setFollowupKind] = useState('reminder');
+  const [followupDate, setFollowupDate] = useState('');
   const [channel, setChannel] = useState('quickbooks');
   const [recipient, setRecipient] = useState('');
   const [factor, setFactor] = useState('');
@@ -188,6 +201,53 @@ export default function InvoiceDetailPage() {
   useEffect(() => {
     void loadSubmissions();
   }, [loadSubmissions]);
+
+  const loadFollowups = useCallback(async () => {
+    const token = sessionStorage.getItem('truckingops_access_token');
+    if (!token) return;
+    const res = await apiFetch(`/v1/payments/followups?invoice_id=${id}`, token);
+    if (res.ok) {
+      setFollowups(((await res.json()).data as Followup[]) ?? []);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void loadFollowups();
+  }, [loadFollowups]);
+
+  async function prepareFollowup() {
+    const token = sessionStorage.getItem('truckingops_access_token');
+    if (!token) return;
+    setActionError('');
+    const body: Record<string, string> = { invoice_id: id, kind: followupKind };
+    if (followupDate) body.scheduled_for = followupDate;
+    const res = await apiFetch('/v1/payments/followups', token, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      setActionError(data?.error?.message ?? 'That follow-up could not be prepared.');
+      return;
+    }
+    await loadFollowups();
+  }
+
+  async function requestFollowupApproval(followupId: string) {
+    const token = sessionStorage.getItem('truckingops_access_token');
+    if (!token) return;
+    setActionError('');
+    const res = await apiFetch(`/v1/payments/followups/${followupId}/request-approval`, token, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      setActionError(data?.error?.message ?? 'That approval request failed.');
+      return;
+    }
+    await loadFollowups();
+  }
 
   async function requestSubmission() {
     const token = sessionStorage.getItem('truckingops_access_token');
@@ -485,6 +545,60 @@ export default function InvoiceDetailPage() {
                 </li>
               ))}
             </ul>
+          )}
+          <h2>Payment follow-ups</h2>
+          {followups.length === 0 ? (
+            <p>No follow-ups prepared for this invoice.</p>
+          ) : (
+            <ul>
+              {followups.map((f) => (
+                <li key={f.id}>
+                  {f.kind} · {f.status} · to {f.recipient}
+                  {f.scheduled_for ? ` · scheduled ${f.scheduled_for}` : ''} — {f.subject}
+                  {f.status === 'draft' && (
+                    <>
+                      {' '}
+                      <button type="button" onClick={() => void requestFollowupApproval(f.id)}>
+                        Request approval
+                      </button>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {invoice.status === 'sent' ||
+          invoice.status === 'due' ||
+          invoice.status === 'overdue' ||
+          invoice.status === 'disputed' ? (
+            <>
+              <label>
+                Kind{' '}
+                <select value={followupKind} onChange={(e) => setFollowupKind(e.target.value)}>
+                  <option value="reminder">Reminder</option>
+                  <option value="second_notice">Second notice</option>
+                  <option value="final_notice">Final notice</option>
+                  <option value="dispute_notice">Dispute notice</option>
+                </select>
+              </label>{' '}
+              <label>
+                Scheduled for{' '}
+                <input
+                  type="date"
+                  value={followupDate}
+                  onChange={(e) => setFollowupDate(e.target.value)}
+                />
+              </label>{' '}
+              <button type="button" onClick={() => void prepareFollowup()}>
+                Prepare follow-up
+              </button>
+              <p>
+                A follow-up is a draft until a human approves it in the approval center. Email is
+                logged, never sent, until a mail provider is wired.
+              </p>
+            </>
+          ) : (
+            <p>Follow-ups can be prepared once the invoice is sent.</p>
           )}
           <h2>History</h2>
           <ul>

@@ -17,6 +17,10 @@ import {
   executeDriverMessage,
   markDriverMessageRejected,
 } from '../../services/driverCommunicationService';
+import {
+  executeFollowup,
+  markFollowupRejected,
+} from '../../services/paymentFollowupService';
 import { applyDispatchApproval, applyDispatchRejection } from '../../services/dispatchService';
 import {
   executeSubmission,
@@ -107,6 +111,7 @@ const SUBJECT_TYPES = [
   'load_change',
   'dispatch_assignment',
   'driver_message',
+  'payment_followup',
 ] as const;
 
 interface ApprovalRow {
@@ -249,6 +254,17 @@ approvalsRouter.get(
          LEFT JOIN loads l ON l.id = m.load_id
          LEFT JOIN drivers d ON d.id = m.driver_id
          WHERE m.id = $1 AND m.organization_id = $2`,
+        [approval.subject_id, req.user!.organization_id],
+      );
+    } else if (approval.subject_type === 'payment_followup') {
+      subject = await queryOne<Record<string, unknown>>(
+        `SELECT f.id, f.invoice_id, f.load_id, f.kind, f.status, f.recipient,
+                f.subject, f.body_text, f.scheduled_for, f.created_at,
+                i.invoice_number, i.total_cents, i.currency, i.due_date, l.load_number
+         FROM payment_followups f
+         JOIN invoices i ON i.id = f.invoice_id
+         LEFT JOIN loads l ON l.id = f.load_id
+         WHERE f.id = $1 AND f.organization_id = $2`,
         [approval.subject_id, req.user!.organization_id],
       );
     } else if (
@@ -498,6 +514,14 @@ approvalsRouter.post(
         'Driver message approvals do not support edits: approve the message, reject it, or cancel it and create a new one.',
       );
     }
+    // Payment follow-up approvals do not support edits either: the
+    // follow-up text is generated from invoice facts, and an edit stored
+    // on the approval would never reach the follow-up.
+    if (body.decision === 'edited' && approval.subject_type === 'payment_followup') {
+      throw validationError(
+        'Payment follow-up approvals do not support edits: approve the follow-up, reject it, or cancel it and prepare a new one.',
+      );
+    }
     const result = await withTransaction(async (client) => {
       const decided = await client.query(
         `UPDATE approvals SET status = $1, decided_by = $2, decision = $3,
@@ -575,7 +599,14 @@ approvalsRouter.post(
                         [approval.subject_id, orgId],
                       )
                     ).rows[0]?.load_id ?? null)
-                  : null;
+                  : approval.subject_type === 'payment_followup'
+                    ? ((
+                        await client.query<{ load_id: string | null }>(
+                          `SELECT load_id FROM payment_followups WHERE id = $1 AND organization_id = $2`,
+                          [approval.subject_id, orgId],
+                        )
+                      ).rows[0]?.load_id ?? null)
+                    : null;
         if (approval.subject_type === 'dispatch_assignment') {
           await applyDispatchRejection(client, orgId, req.user!.id, approval.subject_id);
         }
@@ -583,7 +614,14 @@ approvalsRouter.post(
           approval.subject_type === 'invoice_draft' ||
           approval.subject_type === 'invoice_submission'
             ? approval.subject_id
-            : null;
+            : approval.subject_type === 'payment_followup'
+              ? ((
+                  await client.query<{ invoice_id: string }>(
+                    `SELECT invoice_id FROM payment_followups WHERE id = $1 AND organization_id = $2`,
+                    [approval.subject_id, orgId],
+                  )
+                ).rows[0]?.invoice_id ?? null)
+              : null;
         const exception = await client.query(
           `INSERT INTO exceptions (organization_id, load_id, invoice_id, workflow_execution_id,
               type, severity, status, title, detail)
@@ -694,6 +732,35 @@ approvalsRouter.post(
         }
       }
     }
+    let followupExecution: {
+      followup_id: string;
+      status: string;
+      recipient: string;
+      transport: string;
+      error?: string;
+    } | null = null;
+    if (approval.subject_type === 'payment_followup') {
+      const followupId = (approval.payload as Record<string, unknown> | null)?.followup_id as
+        string | undefined;
+      if (followupId) {
+        if (body.decision === 'approved') {
+          try {
+            const outcome = await executeFollowup(orgId, req.user!.id, followupId);
+            followupExecution = { followup_id: followupId, ...outcome };
+          } catch (err) {
+            followupExecution = {
+              followup_id: followupId,
+              status: 'failed',
+              recipient: '',
+              transport: 'log',
+              error: err instanceof Error ? err.message : 'Unknown follow-up error',
+            };
+          }
+        } else if (body.decision === 'rejected') {
+          await markFollowupRejected(orgId, req.user!.id, followupId);
+        }
+      }
+    }
     if (approval.subject_type === 'invoice_submission') {
       const submissionId = (approval.payload as Record<string, unknown> | null)?.submission_id as
         string | undefined;
@@ -729,13 +796,15 @@ approvalsRouter.post(
     }
     res.status(200).json({
       data:
-        submissionExecution || approval.subject_type === 'invoice_submission'
-          ? { ...result, submission_execution: submissionExecution }
-          : communicationExecution || approval.subject_type === 'broker_communication'
-            ? { ...result, communication_execution: communicationExecution }
-            : driverMessageExecution || approval.subject_type === 'driver_message'
-              ? { ...result, driver_message_execution: driverMessageExecution }
-              : result,
+        followupExecution || approval.subject_type === 'payment_followup'
+          ? { ...result, followup_execution: followupExecution }
+          : submissionExecution || approval.subject_type === 'invoice_submission'
+            ? { ...result, submission_execution: submissionExecution }
+            : communicationExecution || approval.subject_type === 'broker_communication'
+              ? { ...result, communication_execution: communicationExecution }
+              : driverMessageExecution || approval.subject_type === 'driver_message'
+                ? { ...result, driver_message_execution: driverMessageExecution }
+                : result,
     });
   },
 );

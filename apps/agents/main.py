@@ -19,6 +19,9 @@ from pydantic import BaseModel, Field
 from broker_comms.graph import AGENT_KEY as BROKER_AGENT_KEY
 from broker_comms.graph import GRAPH_VERSION as BROKER_GRAPH_VERSION
 from broker_comms.graph import run_broker_comms
+from compliance_agent.graph import AGENT_KEY as COMPLIANCE_AGENT_KEY
+from compliance_agent.graph import GRAPH_VERSION as COMPLIANCE_GRAPH_VERSION
+from compliance_agent.graph import run_compliance
 from dispatch_agent.graph import AGENT_KEY as DISPATCH_AGENT_KEY
 from dispatch_agent.graph import GRAPH_VERSION as DISPATCH_GRAPH_VERSION
 from dispatch_agent.graph import run_dispatch_agent
@@ -34,6 +37,15 @@ from load_intake.graph import AGENT_KEY, GRAPH_VERSION, run_load_intake
 from load_tracking.graph import AGENT_KEY as TRACKING_AGENT_KEY
 from load_tracking.graph import GRAPH_VERSION as TRACKING_GRAPH_VERSION
 from load_tracking.graph import run_load_tracking
+from ops_assistant.graph import AGENT_KEY as ASSISTANT_AGENT_KEY
+from ops_assistant.graph import GRAPH_VERSION as ASSISTANT_GRAPH_VERSION
+from ops_assistant.graph import run_ops_assistant
+from ops_intelligence.graph import AGENT_KEY as OPS_AGENT_KEY
+from ops_intelligence.graph import GRAPH_VERSION as OPS_GRAPH_VERSION
+from ops_intelligence.graph import run_ops_intelligence
+from payment_followup.graph import AGENT_KEY as PAYMENT_AGENT_KEY
+from payment_followup.graph import GRAPH_VERSION as PAYMENT_GRAPH_VERSION
+from payment_followup.graph import run_payment_followup
 
 logger = structlog.get_logger("truckingops-agents")
 
@@ -112,6 +124,59 @@ AGENT_CATALOG = [
         "graph_nodes": ["classify", "context", "draft", "review"],
         "llm": "unconfigured (deterministic rules)",
     },
+    {
+        "key": PAYMENT_AGENT_KEY,
+        "name": "Payment Follow-up",
+        "version": PAYMENT_GRAPH_VERSION,
+        "description": (
+            "Ages open invoices from real due dates and received payments, "
+            "identifies overdue invoices, and prepares payment-reminder "
+            "drafts for human approval. Never sends a message, changes an "
+            "invoice status, or escalates a dispute."
+        ),
+        "graph_nodes": ["gather", "identify", "draft", "review"],
+        "llm": "unconfigured (deterministic rules)",
+    },
+    {
+        "key": COMPLIANCE_AGENT_KEY,
+        "name": "Compliance Monitoring",
+        "version": COMPLIANCE_GRAPH_VERSION,
+        "description": (
+            "Tracks driver and vehicle documents, flags expired, "
+            "expiring-soon, and missing documents, and prepares "
+            "compliance tasks for a human owner. Flags only — it never "
+            "certifies compliance or clears a driver for dispatch."
+        ),
+        "graph_nodes": ["gather", "evaluate", "task", "review"],
+        "llm": "unconfigured (deterministic rules)",
+    },
+    {
+        "key": OPS_AGENT_KEY,
+        "name": "Operations Intelligence",
+        "version": OPS_GRAPH_VERSION,
+        "description": (
+            "Computes daily operational summaries, revenue, truck "
+            "utilization, delayed loads, missing PODs, and exception "
+            "summaries from the tenant's own database rows. Every number "
+            "is a deterministic computation — nothing is model-generated "
+            "or estimated."
+        ),
+        "graph_nodes": ["gather", "compute", "review"],
+        "llm": "unconfigured (deterministic rules)",
+    },
+    {
+        "key": ASSISTANT_AGENT_KEY,
+        "name": "Operations Assistant",
+        "version": ASSISTANT_GRAPH_VERSION,
+        "description": (
+            "Answers natural-language operations questions from the "
+            "tenant's own data with a deterministic intent catalog — "
+            "no model call, no API key. Every answer cites its source "
+            "rows; unsupported questions are refused, never guessed."
+        ),
+        "graph_nodes": ["parse", "answer", "review"],
+        "llm": "unconfigured (deterministic rules)",
+    },
 ]
 
 
@@ -124,6 +189,51 @@ async def health() -> dict[str, Any]:
         "version": "0.6.3",
         "agents": [a["key"] for a in AGENT_CATALOG],
         "llm_configured": bool(os.environ.get("LLM_API_KEY")),
+    }
+
+
+class OpsIntelligenceRunRequest(BaseModel):
+    """One operations-intelligence run. Structured rows only: the caller
+    (API) has already assembled the loads, documents, invoices,
+    payments, exceptions, and trucks; the agent service never fetches
+    records itself in this version."""
+
+    loads: list[dict[str, Any]] | None = Field(default=None)
+    documents: list[dict[str, Any]] | None = Field(default=None)
+    invoices: list[dict[str, Any]] | None = Field(default=None)
+    payments: list[dict[str, Any]] | None = Field(default=None)
+    exceptions: list[dict[str, Any]] | None = Field(default=None)
+    trucks: list[dict[str, Any]] | None = Field(default=None)
+    as_of: str | None = Field(default=None, max_length=10)
+    thread_id: str | None = Field(default=None, max_length=200)
+
+
+@app.post("/agents/ops-intelligence/run")
+async def run_ops_intelligence_endpoint(body: OpsIntelligenceRunRequest) -> dict[str, Any]:
+    """Run the operations intelligence agent graph once and return the final state."""
+    thread_id = body.thread_id or f"ops-intelligence-{uuid.uuid4()}"
+    result = run_ops_intelligence(
+        loads=body.loads,
+        documents=body.documents,
+        invoices=body.invoices,
+        payments=body.payments,
+        exceptions=body.exceptions,
+        trucks=body.trucks,
+        as_of=body.as_of,
+        thread_id=thread_id,
+    )
+    logger.info(
+        "ops-intelligence run finished",
+        thread_id=thread_id,
+        status=result.get("status"),
+    )
+    return {
+        "agent": OPS_AGENT_KEY,
+        "version": OPS_GRAPH_VERSION,
+        "thread_id": thread_id,
+        "summary": result.get("summary"),
+        "status": result.get("status"),
+        "error": result.get("error"),
     }
 
 
@@ -383,6 +493,142 @@ async def run_broker_comms_endpoint(body: BrokerCommsRunRequest) -> dict[str, An
         "unusual_reason": result.get("unusual_reason"),
         "draft_subject": result.get("draft_subject"),
         "draft_body": result.get("draft_body"),
+        "status": result.get("status"),
+        "error": result.get("error"),
+    }
+
+
+class PaymentFollowupRunRequest(BaseModel):
+    """One payment follow-up run. Structured invoice rows only: the
+    caller (API) has already assembled the invoices, balances and
+    billing emails; the agent service never fetches records itself in
+    this version."""
+
+    invoices: list[dict[str, Any]] | None = Field(default=None)
+    as_of: str | None = Field(default=None, max_length=10)
+    thread_id: str | None = Field(default=None, max_length=200)
+
+
+@app.post("/agents/payment-followup/run")
+async def run_payment_followup_endpoint(body: PaymentFollowupRunRequest) -> dict[str, Any]:
+    """Run the payment follow-up agent graph once and return the final state."""
+    thread_id = body.thread_id or f"payment-followup-{uuid.uuid4()}"
+    result = run_payment_followup(
+        invoices=body.invoices,
+        as_of=body.as_of,
+        thread_id=thread_id,
+    )
+    logger.info(
+        "payment-followup run finished",
+        thread_id=thread_id,
+        status=result.get("status"),
+        drafts=len(result.get("drafts") or []),
+    )
+    return {
+        "agent": PAYMENT_AGENT_KEY,
+        "version": PAYMENT_GRAPH_VERSION,
+        "thread_id": thread_id,
+        "aged": result.get("aged"),
+        "overdue": result.get("overdue"),
+        "drafts": result.get("drafts"),
+        "blocked_reasons": result.get("blocked_reasons"),
+        "status": result.get("status"),
+        "error": result.get("error"),
+    }
+
+
+class ComplianceRunRequest(BaseModel):
+    """One compliance run. Structured subject rows only: the caller
+    (API) has already assembled the drivers, trucks, trailers and
+    recorded documents; the agent service never fetches records itself
+    in this version."""
+
+    drivers: list[dict[str, Any]] | None = Field(default=None)
+    trucks: list[dict[str, Any]] | None = Field(default=None)
+    trailers: list[dict[str, Any]] | None = Field(default=None)
+    documents: list[dict[str, Any]] | None = Field(default=None)
+    as_of: str | None = Field(default=None, max_length=10)
+    thread_id: str | None = Field(default=None, max_length=200)
+
+
+@app.post("/agents/compliance/run")
+async def run_compliance_endpoint(body: ComplianceRunRequest) -> dict[str, Any]:
+    """Run the compliance monitoring agent graph once and return the final state."""
+    thread_id = body.thread_id or f"compliance-{uuid.uuid4()}"
+    result = run_compliance(
+        drivers=body.drivers,
+        trucks=body.trucks,
+        trailers=body.trailers,
+        documents=body.documents,
+        as_of=body.as_of,
+        thread_id=thread_id,
+    )
+    logger.info(
+        "compliance run finished",
+        thread_id=thread_id,
+        status=result.get("status"),
+        flags=len(result.get("flags") or []),
+    )
+    return {
+        "agent": COMPLIANCE_AGENT_KEY,
+        "version": COMPLIANCE_GRAPH_VERSION,
+        "thread_id": thread_id,
+        "flags": result.get("flags"),
+        "tasks": result.get("tasks"),
+        "status": result.get("status"),
+        "error": result.get("error"),
+    }
+
+
+class OpsAssistantRunRequest(BaseModel):
+    """One assistant run. Structured rows only: the caller (API) has
+    already assembled the loads, documents, invoices, payments,
+    exceptions, trucks, and drivers; the agent service never fetches
+    records itself in this version."""
+
+    question: str = Field(default="", max_length=1000)
+    permissions: list[str] | None = Field(default=None)
+    loads: list[dict[str, Any]] | None = Field(default=None)
+    documents: list[dict[str, Any]] | None = Field(default=None)
+    invoices: list[dict[str, Any]] | None = Field(default=None)
+    payments: list[dict[str, Any]] | None = Field(default=None)
+    exceptions: list[dict[str, Any]] | None = Field(default=None)
+    trucks: list[dict[str, Any]] | None = Field(default=None)
+    drivers: list[dict[str, Any]] | None = Field(default=None)
+    as_of: str | None = Field(default=None, max_length=10)
+    thread_id: str | None = Field(default=None, max_length=200)
+
+
+@app.post("/agents/ops-assistant/run")
+async def run_ops_assistant_endpoint(body: OpsAssistantRunRequest) -> dict[str, Any]:
+    """Run the operations assistant agent graph once and return the final state."""
+    thread_id = body.thread_id or f"ops-assistant-{uuid.uuid4()}"
+    result = run_ops_assistant(
+        question=body.question,
+        permissions=body.permissions,
+        loads=body.loads,
+        documents=body.documents,
+        invoices=body.invoices,
+        payments=body.payments,
+        exceptions=body.exceptions,
+        trucks=body.trucks,
+        drivers=body.drivers,
+        as_of=body.as_of,
+        thread_id=thread_id,
+    )
+    logger.info(
+        "ops-assistant run finished",
+        thread_id=thread_id,
+        status=result.get("status"),
+        intent=result.get("intent"),
+    )
+    return {
+        "agent": ASSISTANT_AGENT_KEY,
+        "version": ASSISTANT_GRAPH_VERSION,
+        "thread_id": thread_id,
+        "intent": result.get("intent"),
+        "answer": result.get("answer"),
+        "citations": result.get("citations"),
         "status": result.get("status"),
         "error": result.get("error"),
     }

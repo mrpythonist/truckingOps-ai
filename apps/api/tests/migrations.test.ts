@@ -7,7 +7,7 @@ describe('migrations and seed data', () => {
     await closeTestResources();
   });
 
-  it('all thirty-five migrations are applied', async () => {
+  it('all forty migrations are applied', async () => {
     const rows = await query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version`,
     );
@@ -47,6 +47,11 @@ describe('migrations and seed data', () => {
       '033',
       '034',
       '035',
+      '036',
+      '037',
+      '038',
+      '039',
+      '040',
     ]);
   });
 
@@ -95,6 +100,16 @@ describe('migrations and seed data', () => {
       'invoice_submissions',
       'invoice_submission_attempts',
       'payments',
+      'payment_followups',
+      'compliance_documents',
+      'compliance_tasks',
+      'compliance_evaluations',
+      'operations_reports',
+      'assistant_queries',
+      'shared_workflow_state',
+      'agent_handoffs',
+      'agent_tasks',
+      'exception_routes',
       'integrations',
       'integration_credentials',
       'agents',
@@ -155,7 +170,14 @@ describe('migrations and seed data', () => {
     // 47 at the Phase 6 v0.7.2 close; migration 034 adds
     // communications:view and communications:manage. Migration 035
     // (v0.7.4) reuses those permissions — no new permissions.
-    expect(perms.length).toBe(49);
+    // Migration 036 (v0.8.0) adds payments:manage only: payments:view
+    // predates it (seeded by migration 001 for the Office/AR Clerk).
+    // Migration 037 (v0.8.1) adds compliance:manage only:
+    // compliance:view predates it (seeded by migration 001).
+    // Migration 038 (v0.8.2) adds intelligence:view + intelligence:generate.
+    // Migration 039 (v0.8.3) adds assistant:ask.
+    // Migration 040 (v0.8.4) adds coordination:view + coordination:manage.
+    expect(perms.length).toBe(56);
     const agents = await query<{ key: string }>(`SELECT key FROM agents`);
     expect(agents.length).toBe(8);
     const workflows = await query<{ key: string }>(`SELECT key FROM workflows`);

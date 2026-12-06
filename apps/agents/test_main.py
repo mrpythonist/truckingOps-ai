@@ -24,6 +24,10 @@ def test_health_reports_agents():
         "load_tracking",
         "dispatch_coordination",
         "broker_communication",
+        "payment_followup",
+        "compliance_monitoring",
+        "ops_intelligence",
+        "ops_assistant",
     ]
 
 
@@ -31,11 +35,15 @@ def test_agents_catalog_lists_agents():
     response = client.get("/agents")
     assert response.status_code == 200
     data = response.json()["data"]
-    assert len(data) == 6
+    assert len(data) == 10
     by_key = {a["key"]: a for a in data}
     assert by_key["load_intake"]["version"] == "0.4.1"
     assert by_key["document_agent"]["version"] == "0.5.2"
     assert by_key["invoice_automation"]["version"] == "0.6.3"
+    assert by_key["payment_followup"]["version"] == "0.8.0"
+    assert by_key["compliance_monitoring"]["version"] == "0.8.1"
+    assert by_key["ops_intelligence"]["version"] == "0.8.2"
+    assert by_key["ops_assistant"]["version"] == "0.8.3"
 
 
 def test_budget_guard_stops_overspend():

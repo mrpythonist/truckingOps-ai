@@ -1,6 +1,6 @@
 # Security
 
-Status: **Design, Phase 0. No security control in this document is implemented yet.** This document states the requirements Phase 1 must satisfy. A control is not "done" until it is implemented, tested, and recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+Status: **Audited 2026-12-07 (v0.9.6).** The controls in this document are implemented, tested, and recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md), except the items explicitly marked Open below and in [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md), which is the audit record for this version. A control is not "done" until it is implemented, tested, and recorded.
 
 Customer operational information is confidential. The platform holds brokers' rates, drivers' personal documents, invoices, payment details, and business correspondence. A breach or a leak is a business-ending event for a small carrier and for this company. Security is designed in from Phase 1, not added later.
 
@@ -9,7 +9,7 @@ Customer operational information is confidential. The platform holds brokers' ra
 - Email and password sign-in with a strong password policy (minimum length, breach-list screening). Passwords are hashed with argon2 or bcrypt. Plaintext passwords are never stored, logged, or emailed.
 - Session tokens are random, server-side, and revocable. Access tokens are short-lived; refresh tokens are rotated on use and revoked on logout or password change.
 - Multi-factor authentication is offered to all users and required for Platform Admin and for any user with financial approval permissions. MFA is a Phase 1 requirement, not a later addition.
-- Account lockout after repeated failed sign-ins, with backoff. Password reset tokens are single-use, short-lived, and sent only to the registered email address.
+- Account lockout after repeated failed sign-ins, with backoff — implemented v0.9.6 (migration 046: five consecutive password failures lock the account for 15 minutes; a successful login resets the counter; failed logins are audited). TOTP failures do not count toward the lockout (see [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) §1). Password reset tokens are single-use, short-lived, and sent only to the registered email address.
 - API keys for programmatic access (Phase 2) are scoped per organization, revocable, and never shown twice.
 
 ## 2. Authorization and RBAC
@@ -22,7 +22,7 @@ Customer operational information is confidential. The platform holds brokers' ra
 ## 3. Tenant isolation
 
 - Every tenant row carries `organization_id`. Every query is scoped to the authenticated tenant. The tenant is resolved from the session, never from a client-supplied parameter.
-- Phase 1 uses app-enforced scoping with a mandatory tenant filter and tests that assert cross-tenant reads fail. Row-level security is evaluated before the first production pilot. See [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for the decision and its reasoning.
+- Phase 1 uses app-enforced scoping with a mandatory tenant filter and tests that assert cross-tenant reads fail. Row-level security is evaluated before the first production pilot — still Open as of v0.9.6 (see [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) §3). See [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for the decision and its reasoning.
 - Object storage keys are namespaced by organization ID. Download URLs are signed, short-lived, and tenant-scoped.
 - Agent executions are scoped to one organization. An agent cannot read another tenant's data, even if prompted to.
 - Platform administrator access to tenant data goes through an audited admin path, and every such read is written to the audit log.
@@ -43,9 +43,14 @@ Customer operational information is confidential. The platform holds brokers' ra
 - SQL injection is prevented by parameterized queries everywhere. There is no string-concatenated SQL in the codebase, in any service.
 - Rate limiting applies per organization, per user, and per IP on authentication endpoints, and per organization on the API generally. See [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 
-## 6. Secure file upload and malware scanning (strategy)
+## 6. Secure file upload and malware scanning
 
-This is a strategy, not a claimed implementation. No scanner is installed and no scan has run.
+Implemented in Phase 5 (`services/malwareScanService.ts`,
+`services/documentService.ts`); no live scanner is installed on this
+VM and no live scan has run. Scanner mode is configurable: `none`
+(default — documents stay quarantined, never processed), `clamav`
+(clamscan binary), `stub` (test-only, EICAR string only, never use in
+production).
 
 - Uploads go to a quarantine area in object storage first, not to the processing pipeline.
 - A malware scanner (ClamAV or a managed scanning service; the choice is a Phase 1 implementation decision) scans the file. Only a file with a `clean` result moves to processing.
@@ -56,9 +61,9 @@ This is a strategy, not a claimed implementation. No scanner is installed and no
 
 ## 7. Webhook verification
 
-- Every inbound webhook is verified before processing: HMAC signature against the provider's signing secret, timestamp within the allowed window, and replay protection via the delivery ID.
+- Every inbound webhook is verified before processing: HMAC signature against the provider's signing secret, timestamp within the allowed window, and replay protection via the delivery ID. **No inbound webhook exists yet** (all provider integrations are pull-based or OAuth callbacks), so this is a requirement on the first webhook integration, not a verified control. The shared verification primitive is implemented (`services/webhookSignature.ts`, tested) and must be used by that integration.
 - Unsigned or invalidly signed requests are rejected with a 401 and logged. They are never processed "just in case".
-- Outbound webhooks are signed with a per-tenant secret. The secret is rotatable from the Integration Center.
+- Outbound webhooks are signed with a per-tenant secret. The secret is rotatable from the Integration Center. (No outbound webhook exists yet.)
 
 ## 8. Audit logging
 
@@ -98,7 +103,7 @@ Approval is required for: sending sensitive external communications, accepting o
 
 ## 13. Sensitive data redaction
 
-- Logs never contain passwords, tokens, full bank details, full document contents, or personal data beyond what is needed to diagnose the event. Driver licence numbers, bank account numbers, and similar values are redacted or truncated in logs.
+- Logs never contain passwords, tokens, full bank details, full document contents, or personal data beyond what is needed to diagnose the event. Driver licence numbers, bank account numbers, and similar values are redacted or truncated in logs. Log redaction is enforced by the logger itself (`REDACTED_PATHS` in `src/logger.ts`, v0.9.6) — credentials are replaced with `[Redacted]` even when an error or request dump carries them.
 - Error messages returned to the client never contain stack traces, database internals, or provider raw errors.
 - Support tooling that displays customer data requires an audited admin session and shows the minimum necessary fields.
 

@@ -108,7 +108,9 @@ describe('tracking integration framework', () => {
       .post('/v1/tracking/connections/samsara/connect')
       .set('Authorization', `Bearer ${org.access_token}`)
       .send({ api_key: 'stub-tracking-token' });
-    stub.setFailNext(500);
+    // Fail all three in-call attempts (fetchWithRetry retries 500s),
+    // so the run itself fails.
+    stub.setFailNextCount(500, 3);
     const sync = await request(app)
       .post('/v1/tracking/connections/samsara/sync')
       .set('Authorization', `Bearer ${org.access_token}`)

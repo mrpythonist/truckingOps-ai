@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { requireAuth, requirePermission } from '../../middleware/auth';
+import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
 import { validateBody } from '../../middleware/validate';
 import { INTENT_CATALOG, askAssistant, listQueries } from '../../services/assistantService';
@@ -16,7 +17,7 @@ import { INTENT_CATALOG, askAssistant, listQueries } from '../../services/assist
  */
 
 export const assistantRouter = Router();
-assistantRouter.use(requireAuth, tenantContext);
+assistantRouter.use(requireAuth, tenantContext, idempotency);
 
 const askSchema = z.object({
   question: z.string().min(1).max(1000),

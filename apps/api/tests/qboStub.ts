@@ -19,6 +19,8 @@ export interface QboStub {
   customerPosts: () => number;
   invoicePosts: () => number;
   setFailNextInvoice: (fail: boolean) => void;
+  /** Fail the next N invoice creates (default 1 via setFailNextInvoice). */
+  setFailInvoiceCount: (count: number) => void;
   close: () => void;
 }
 
@@ -26,7 +28,7 @@ export async function startQboStub(): Promise<QboStub> {
   let tokenCalls = 0;
   let customerPosts = 0;
   let invoicePosts = 0;
-  let failNextInvoice = false;
+  let failInvoiceCount = 0;
   const customers = new Map<string, Record<string, unknown>>();
   const invoices = new Map<string, Record<string, unknown>>();
 
@@ -80,8 +82,8 @@ export async function startQboStub(): Promise<QboStub> {
       return;
     }
     if (req.method === 'POST' && resource === 'invoice') {
-      if (failNextInvoice) {
-        failNextInvoice = false;
+      if (failInvoiceCount > 0) {
+        failInvoiceCount -= 1;
         send(500, {
           Fault: { Error: [{ Message: 'Stub QuickBooks failure', code: '500' }] },
         });
@@ -134,7 +136,10 @@ export async function startQboStub(): Promise<QboStub> {
     customerPosts: () => customerPosts,
     invoicePosts: () => invoicePosts,
     setFailNextInvoice: (fail: boolean) => {
-      failNextInvoice = fail;
+      failInvoiceCount = fail ? 1 : 0;
+    },
+    setFailInvoiceCount: (count: number) => {
+      failInvoiceCount = count;
     },
     close: () => server.close(),
   };

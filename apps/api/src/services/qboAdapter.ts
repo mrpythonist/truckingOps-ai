@@ -1,4 +1,5 @@
 import { config } from '../config';
+import { fetchWithRetry } from './httpClient';
 import { ApiError } from '../errors';
 
 /**
@@ -113,7 +114,7 @@ async function postTokenForm(params: Record<string, string>): Promise<Record<str
   const id = clientId();
   const secret = clientSecret();
   if (!id || !secret) throw qboNotConfigured();
-  const res = await fetch(tokenUrl(), {
+  const res = await fetchWithRetry(tokenUrl(), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -191,7 +192,7 @@ export class QboClient {
     init?: Parameters<typeof fetch>[1],
   ): Promise<T> {
     const url = `${apiBase()}/v3/company/${encodeURIComponent(realmId)}${path}`;
-    const res = await fetch(url, {
+    const res = await fetchWithRetry(url, {
       ...init,
       headers: {
         Authorization: `Bearer ${accessToken}`,

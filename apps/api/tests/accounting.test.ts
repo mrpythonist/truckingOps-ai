@@ -29,7 +29,7 @@ let qboBase = '';
 let tokenCalls = 0;
 let customerPosts = 0;
 let invoicePosts = 0;
-let failNextInvoice = false;
+let failInvoiceCount = 0;
 const qboCustomers = new Map<string, Record<string, unknown>>();
 const qboInvoices = new Map<string, Record<string, unknown>>();
 
@@ -88,8 +88,8 @@ beforeAll(async () => {
       return;
     }
     if (req.method === 'POST' && resource === 'invoice') {
-      if (failNextInvoice) {
-        failNextInvoice = false;
+      if (failInvoiceCount > 0) {
+        failInvoiceCount -= 1;
         send(500, {
           Fault: { Error: [{ Message: 'Stub QuickBooks failure', code: '500' }] },
         });
@@ -359,7 +359,9 @@ describe('invoice sync', () => {
     const org = await registerOrg('qbo-retry');
     await connectQbo(org);
     const invoiceId = await makeApprovedInvoice(org);
-    failNextInvoice = true;
+    // Fail all three in-call attempts (fetchWithRetry retries 500s),
+    // so the sync itself fails and the retry step can recover it.
+    failInvoiceCount = 3;
     const failed = await request(app)
       .post(`/v1/accounting/quickbooks/sync/${invoiceId}`)
       .set('Authorization', `Bearer ${org.access_token}`)

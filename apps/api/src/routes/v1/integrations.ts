@@ -95,7 +95,7 @@ export async function oauthCallbackHandler(req: Request, res: Response): Promise
   if (!code || !state) throw validationError('Missing code or state in the OAuth callback');
   let decoded: { org: string; provider: string; nonce: string };
   try {
-    decoded = jwt.verify(state, config.JWT_SECRET) as typeof decoded;
+    decoded = jwt.verify(state, config.JWT_SECRET, { algorithms: ['HS256'] }) as typeof decoded;
   } catch {
     throw forbidden('Invalid or expired OAuth state');
   }

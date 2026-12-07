@@ -1,7 +1,7 @@
 import { authenticator } from 'otplib';
 import { z } from 'zod';
 import { query, queryOne, withTransaction } from '../db';
-import { conflict, forbidden, notFound, unauthorized, validationError } from '../errors';
+import { conflict, forbidden, notFound, rateLimited, unauthorized, validationError } from '../errors';
 import { audit } from './auditService';
 import { emailVerificationEmail, passwordResetEmail, sendEmail } from './emailService';
 import {
@@ -16,6 +16,17 @@ import {
   findRefreshToken,
 } from './tokenService';
 import type { AuthRequestUser } from '../types';
+
+/**
+ * Failed-login lockout (v0.9.6). Five consecutive password failures lock
+ * the account for 15 minutes; a successful login resets the counter.
+ * TOTP failures do not count: a TOTP code is 6 digits in a 30-second
+ * window, already throttled by the per-account auth rate limit, and
+ * counting window-flip flakes would lock accounts that typed a correct
+ * code at the wrong second.
+ */
+export const MAX_FAILED_LOGIN_ATTEMPTS = 5;
+export const LOCKOUT_MINUTES = 15;
 
 export const registerSchema = z.object({
   organization_name: z.string().min(1).max(200),
@@ -55,13 +66,15 @@ export interface UserRow {
   email_verified_at: string | null;
   totp_enabled: boolean;
   totp_secret: string | null;
+  failed_login_attempts: number;
+  locked_until: string | null;
 }
 
 export async function findUserByEmail(email: string): Promise<UserRow | null> {
   return queryOne<UserRow>(
     `SELECT u.id, u.organization_id, u.email, u.password_hash, u.first_name, u.last_name,
             u.role_id, r.name AS role_name, u.status, u.email_verified_at,
-            u.totp_enabled, u.totp_secret
+            u.totp_enabled, u.totp_secret, u.failed_login_attempts, u.locked_until
      FROM users u JOIN roles r ON r.id = u.role_id
      WHERE u.email = $1 AND u.deleted_at IS NULL`,
     [email],
@@ -151,7 +164,7 @@ export async function register(
   const userRow = await queryOne<UserRow>(
     `SELECT u.id, u.organization_id, u.email, u.password_hash, u.first_name, u.last_name,
             u.role_id, r.name AS role_name, u.status, u.email_verified_at,
-            u.totp_enabled, u.totp_secret
+            u.totp_enabled, u.totp_secret, u.failed_login_attempts, u.locked_until
      FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1`,
     [result.userId],
   );
@@ -195,8 +208,54 @@ export async function login(
   const userRow = await findUserByEmail(input.email);
   if (!userRow) throw unauthorized('Invalid email or password');
   if (userRow.status === 'suspended') throw unauthorized('Your account is suspended');
+  if (userRow.locked_until && new Date(userRow.locked_until).getTime() > Date.now()) {
+    await audit({
+      organization_id: userRow.organization_id,
+      user_id: userRow.id,
+      actor_type: 'user',
+      actor_id: userRow.id,
+      action: 'auth.login.locked',
+      ip_address: ip,
+    });
+    throw rateLimited(
+      `Account locked after repeated failed sign-ins. Try again after ${userRow.locked_until}.`,
+    );
+  }
   const passwordOk = await verifyPassword(input.password, userRow.password_hash);
-  if (!passwordOk) throw unauthorized('Invalid email or password');
+  if (!passwordOk) {
+    const attempts = (userRow.failed_login_attempts ?? 0) + 1;
+    if (attempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
+      const lockedUntil = new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000).toISOString();
+      await query(
+        `UPDATE users SET failed_login_attempts = 0, locked_until = $1, updated_at = now() WHERE id = $2`,
+        [lockedUntil, userRow.id],
+      );
+      await audit({
+        organization_id: userRow.organization_id,
+        user_id: userRow.id,
+        actor_type: 'user',
+        actor_id: userRow.id,
+        action: 'auth.login.locked',
+        details: { attempts, locked_until: lockedUntil },
+        ip_address: ip,
+      });
+    } else {
+      await query(
+        `UPDATE users SET failed_login_attempts = $1, updated_at = now() WHERE id = $2`,
+        [attempts, userRow.id],
+      );
+      await audit({
+        organization_id: userRow.organization_id,
+        user_id: userRow.id,
+        actor_type: 'user',
+        actor_id: userRow.id,
+        action: 'auth.login.failed',
+        details: { attempts },
+        ip_address: ip,
+      });
+    }
+    throw unauthorized('Invalid email or password');
+  }
   // MFA hardening (v0.3.2, Phase 1 carry-over): Platform Admin accounts
   // must have MFA enabled before they can sign in. MFA is set up while
   // the account is still an Owner (the setup flow needs a signed-in
@@ -219,7 +278,10 @@ export async function login(
   }
   const permissions = await loadPermissions(userRow.role_id);
   const user = toAuthUser(userRow, permissions);
-  await query(`UPDATE users SET last_login_at = now() WHERE id = $1`, [user.id]);
+  await query(
+    `UPDATE users SET last_login_at = now(), failed_login_attempts = 0, locked_until = NULL WHERE id = $1`,
+    [user.id],
+  );
   const tokens = await issueTokenPair(user);
   await audit({
     organization_id: user.organization_id,
@@ -235,14 +297,35 @@ export async function login(
 /** Refresh: validates the stored refresh token, revokes it, issues a rotated pair. */
 export async function refresh(refreshToken: string, ip: string | undefined): Promise<TokenPair> {
   const stored = await findRefreshToken(refreshToken);
-  if (!stored || stored.revoked_at) throw unauthorized('Invalid or expired refresh token');
+  if (!stored) throw unauthorized('Invalid or expired refresh token');
+  if (stored.revoked_at) {
+    // Reuse of a revoked refresh token: the token was already rotated or
+    // revoked, so this presentation means the token was stolen or a
+    // client replayed it. Revoke the whole token family for the user so
+    // a stolen token cannot be used again, and audit the event. A
+    // normal client never presents a revoked token twice.
+    await revokeAllRefreshTokens(stored.user_id);
+    const orgRow = await queryOne<{ organization_id: string }>(
+      `SELECT organization_id FROM users WHERE id = $1`,
+      [stored.user_id],
+    );
+    await audit({
+      organization_id: orgRow?.organization_id ?? null,
+      user_id: stored.user_id,
+      actor_type: 'user',
+      actor_id: stored.user_id,
+      action: 'auth.refresh.reuse_detected',
+      ip_address: ip,
+    });
+    throw unauthorized('Invalid or expired refresh token');
+  }
   if (new Date(stored.expires_at).getTime() < Date.now())
     throw unauthorized('Refresh token expired');
   await revokeRefreshToken(stored.id);
   const userRow = await queryOne<UserRow>(
     `SELECT u.id, u.organization_id, u.email, u.password_hash, u.first_name, u.last_name,
             u.role_id, r.name AS role_name, u.status, u.email_verified_at,
-            u.totp_enabled, u.totp_secret
+            u.totp_enabled, u.totp_secret, u.failed_login_attempts, u.locked_until
      FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1 AND u.deleted_at IS NULL`,
     [stored.user_id],
   );

@@ -1,4 +1,5 @@
 import { config } from '../config';
+import { fetchWithRetry } from './httpClient';
 import { ApiError } from '../errors';
 
 /**
@@ -149,7 +150,7 @@ async function fetchJson(
 ): Promise<Record<string, unknown>> {
   let res: Response;
   try {
-    res = await fetch(url, { headers });
+    res = await fetchWithRetry(url, { headers });
   } catch (err) {
     throw new ApiError(
       'INTEGRATION_ERROR',
@@ -282,7 +283,7 @@ export async function exchangeMotiveCode(code: string): Promise<MotiveTokenResul
   const clientId = motiveClientId();
   const clientSecret = motiveClientSecret();
   if (!clientId || !clientSecret) throw motiveNotConfigured();
-  const res = await fetch(motiveTokenUrl(), {
+  const res = await fetchWithRetry(motiveTokenUrl(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -312,7 +313,7 @@ export async function refreshMotiveToken(refreshToken: string): Promise<MotiveTo
   const clientId = motiveClientId();
   const clientSecret = motiveClientSecret();
   if (!clientId || !clientSecret) throw motiveNotConfigured();
-  const res = await fetch(motiveTokenUrl(), {
+  const res = await fetchWithRetry(motiveTokenUrl(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({

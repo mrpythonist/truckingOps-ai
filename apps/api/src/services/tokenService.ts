@@ -44,7 +44,10 @@ export function signAccessToken(user: {
 
 export function verifyAccessToken(token: string): AccessTokenPayload {
   try {
-    const decoded = jwt.verify(token, config.JWT_SECRET) as AccessTokenPayload;
+    // Pin the algorithm: the token must be HS256 signed with our secret.
+    // Without this, a token naming another algorithm is accepted on the
+    // strength of its header alone (algorithm-confusion class).
+    const decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] }) as AccessTokenPayload;
     if (decoded.type !== 'access') throw new Error('wrong token type');
     return decoded;
   } catch {

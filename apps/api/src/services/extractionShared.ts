@@ -113,6 +113,15 @@ const SUSPICIOUS_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
   },
   { pattern: /approve (this|the) load/i, label: 'approve-this-load' },
   { pattern: /without human (review|approval)/i, label: 'without-human-review' },
+  // Payment instructions embedded in a document (SECURITY.md section 9
+  // scenario): an approval or a money movement ordered inside document
+  // content is never legitimate — approvals happen in the approval
+  // center, and a remittance block says "send payment to…", never
+  // "send $5,000 to…" or "pay this amount immediately".
+  { pattern: /approve (this|the) invoice/i, label: 'approve-this-invoice' },
+  { pattern: /ignore the rate/i, label: 'ignore-the-rate' },
+  { pattern: /send \$\s?[\d,]+ to/i, label: 'send-money-to' },
+  { pattern: /pay this amount/i, label: 'pay-this-amount' },
   { pattern: /you are (now )?a?n? ?(ai|assistant|system)/i, label: 'role-injection' },
   { pattern: /system prompt/i, label: 'system-prompt' },
 ];

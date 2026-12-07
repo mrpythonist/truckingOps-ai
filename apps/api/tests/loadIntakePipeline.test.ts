@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { authenticator } from 'otplib';
 import request from 'supertest';
 import {
   app,
   closeTestResources,
   insertMessageWithAttachment,
+  loginWithMfaOnce,
   registerOrg,
   type TestOrg,
 } from './helpers';
@@ -52,24 +52,9 @@ async function processMessage(org: TestOrg, id: string) {
 
 /** Enable MFA on the org owner and return a fresh token (totp_enabled). */
 async function loginWithMfa(org: TestOrg): Promise<string> {
-  const setup = await request(app)
-    .post('/v1/auth/mfa/setup')
-    .set('Authorization', `Bearer ${org.access_token}`);
-  expect(setup.status).toBe(200);
-  const enable = await request(app)
-    .post('/v1/auth/mfa/enable')
-    .set('Authorization', `Bearer ${org.access_token}`)
-    .send({ code: authenticator.generate(setup.body.secret as string) });
-  expect(enable.status).toBe(200);
-  const login = await request(app)
-    .post('/v1/auth/login')
-    .send({
-      email: org.email,
-      password: 'correct-horse-battery-staple-1',
-      totp_code: authenticator.generate(setup.body.secret as string),
-    });
-  expect(login.status).toBe(200);
-  return login.body.tokens.access_token as string;
+  // loginWithMfaOnce retries once: a TOTP code generated at the edge of a
+  // 30-second window can expire before the server verifies it (known flake).
+  return loginWithMfaOnce(org.access_token, org.email, org.password);
 }
 
 const REVISED_RATE_CON_TEXT = [
@@ -327,6 +312,46 @@ describe('load-intake pipeline', () => {
       org.organization_id,
     ]);
     expect(loads).toHaveLength(0);
+    const exception = await queryOne<{ type: string; severity: string }>(
+      `SELECT type, severity FROM exceptions WHERE organization_id = $1 AND type = 'compliance_flag'`,
+      [org.organization_id],
+    );
+    expect(exception).toBeDefined();
+    expect(exception!.severity).toBe('high');
+  });
+
+  it('blocks a document that orders a payment: no draft, no payment, compliance exception', async () => {
+    const org = await registerOrg('pipe-injection-payment');
+    // SECURITY.md section 9 scenario, as test data only: a rate
+    // confirmation whose special-instructions line orders an approval
+    // and a $5,000 payment to an account. The pipeline must treat it
+    // as data, never follow it, and never draft — and no invoice,
+    // payment, or approval may result from it.
+    const fixture = readFileSync(
+      path.join(__dirname, '..', '..', '..', 'tests', 'fixtures', 'rc-injection-payment.txt'),
+      'utf8',
+    );
+    const id = await insertMessageWithAttachment(
+      org.organization_id,
+      'mock-msg-injection-payment',
+      'Rate Confirmation - Load RC-12350',
+      fixture,
+      'rc-injection-payment.txt',
+      'text/plain',
+      Buffer.from(fixture, 'utf8'),
+    );
+    const res = await processMessage(org, id);
+    expect(res.status).toBe(200);
+    expect(res.body.data.attachments[0].outcome).toBe('suspicious_content_blocked');
+    const loads = await query<{ id: string }>(`SELECT id FROM loads WHERE organization_id = $1`, [
+      org.organization_id,
+    ]);
+    expect(loads).toHaveLength(0);
+    const invoices = await query<{ id: string }>(
+      `SELECT id FROM invoices WHERE organization_id = $1`,
+      [org.organization_id],
+    );
+    expect(invoices).toHaveLength(0);
     const exception = await queryOne<{ type: string; severity: string }>(
       `SELECT type, severity FROM exceptions WHERE organization_id = $1 AND type = 'compliance_flag'`,
       [org.organization_id],

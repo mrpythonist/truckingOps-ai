@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { fetchWithRetry } from './httpClient';
 import { config } from '../config';
 import { query, queryOne, withTransaction } from '../db';
 import { ApiError, conflict, validationError } from '../errors';
@@ -152,7 +153,7 @@ export async function handleMotiveCallback(
   if (!code || !state) throw validationError('Missing code or state in the OAuth callback');
   let decoded: { org: string; provider: string };
   try {
-    decoded = jwt.verify(state, config.JWT_SECRET) as typeof decoded;
+    decoded = jwt.verify(state, config.JWT_SECRET, { algorithms: ['HS256'] }) as typeof decoded;
   } catch {
     throw new ApiError('FORBIDDEN', 403, 'Invalid or expired OAuth state');
   }
@@ -280,7 +281,7 @@ async function clientFor(
     const base = process.env.MOTIVE_API_BASE_URL ?? config.MOTIVE_API_BASE_URL;
     return {
       fetchPositions: async () => {
-        const res = await fetch(`${base}/v1/vehicle_locations`, {
+        const res = await fetchWithRetry(`${base}/v1/vehicle_locations`, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { fetchWithRetry } from './httpClient';
 import { ApiError } from '../errors';
 import { buildMinimalPdf } from './pdfUtil';
 
@@ -67,7 +68,7 @@ async function postForm(
   url: string,
   params: Record<string, string>,
 ): Promise<Record<string, unknown>> {
-  const res = await fetch(url, {
+  const res = await fetchWithRetry(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(params).toString(),
@@ -155,7 +156,7 @@ export class GmailProvider implements EmailProvider {
   }
 
   private async api<T>(accessToken: string, path: string): Promise<T> {
-    const res = await fetch(`${this.apiBase()}${path}`, {
+    const res = await fetchWithRetry(`${this.apiBase()}${path}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!res.ok) {
@@ -314,7 +315,7 @@ export class OutlookProvider implements EmailProvider {
   }
 
   private async api<T>(accessToken: string, path: string): Promise<T> {
-    const res = await fetch(`${this.apiBase()}${path}`, {
+    const res = await fetchWithRetry(`${this.apiBase()}${path}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!res.ok) {

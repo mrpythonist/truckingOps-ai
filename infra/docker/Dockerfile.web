@@ -6,6 +6,10 @@ COPY apps/web/package.json apps/web/
 RUN npm install --workspace=apps/web --no-audit --no-fund
 COPY packages/shared packages/shared
 COPY apps/web apps/web
+# The shared package must be built first: its exports point at
+# ./dist/index.js, and the web app imports from it. Without this
+# step the Next.js build fails resolving '@truckingops/shared'.
+RUN npm run build --workspace=@truckingops/shared
 RUN npm run build --workspace=apps/web
 ENV NODE_ENV=production
 EXPOSE 3000

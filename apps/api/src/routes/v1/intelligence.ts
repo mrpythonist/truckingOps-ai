@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { notFound } from '../../errors';
 import { requireAuth, requirePermission } from '../../middleware/auth';
+import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
 import { validateBody } from '../../middleware/validate';
 import {
@@ -31,7 +32,7 @@ import { computeAging } from '../../services/paymentFollowupService';
  */
 
 export const intelligenceRouter = Router();
-intelligenceRouter.use(requireAuth, tenantContext);
+intelligenceRouter.use(requireAuth, tenantContext, idempotency);
 
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD');
 

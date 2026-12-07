@@ -53,7 +53,7 @@ The tenant. One row per carrier customer.
 
 A person who can sign in. A user belongs to one organization in v1 (multi-organization membership is a future extension, not a v1 feature).
 
-- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `email CITEXT NOT NULL`, `password_hash TEXT NOT NULL` (argon2 or bcrypt; never plaintext), `first_name TEXT`, `last_name TEXT`, `role_id UUID NOT NULL FK roles`, `status TEXT NOT NULL DEFAULT 'active'` (active, invited, suspended), `last_login_at TIMESTAMPTZ`, `created_at`, `updated_at`, `deleted_at`.
+- `id UUID PK`, `organization_id UUID NOT NULL FK organizations`, `email CITEXT NOT NULL`, `password_hash TEXT NOT NULL` (argon2 or bcrypt; never plaintext), `first_name TEXT`, `last_name TEXT`, `role_id UUID NOT NULL FK roles`, `status TEXT NOT NULL DEFAULT 'active'` (active, invited, suspended), `last_login_at TIMESTAMPTZ`, `failed_login_attempts INTEGER NOT NULL DEFAULT 0`, `locked_until TIMESTAMPTZ` (added v0.9.6 — failed-login lockout), `created_at`, `updated_at`, `deleted_at`.
 - Unique: `(organization_id, email)`. Index: `organization_id`, `email`.
 
 **roles**
@@ -538,4 +538,9 @@ All 40 migrations applied on PostgreSQL 16.15 on 2026-12-05; 036–040 down/up r
 44. `044` usage and costs: `cost_rates` (six metrics seeded NULL), `usage_limits`, `cost_alerts`, `usage:view` + `usage:manage` permissions (v0.9.3).
 45. `045` customer support: `kb_articles`, `customer_feedback`, `service_incidents`, `service_incident_updates`; no new permissions (v0.9.4).
 
-All 45 migrations applied on PostgreSQL 16.15 on 2026-12-06; 041–045 down/up round-trips verified on the test database. Total permission keys: 64.
+## 9. Migration plan (Phase 9 — v0.9.6 implemented 2026-12-07)
+
+46. `046` failed-login lockout: `users.failed_login_attempts`, `users.locked_until`, partial index on `locked_until` (v0.9.6). No new permissions.
+47. `047` dead-letter queue: `dead_letter_jobs` (organization, job type/id, payload, error, attempts, status pending/retried/discarded, failed/retried timestamps) + indexes (v0.9.7). No new permissions.
+
+All 47 migrations applied on PostgreSQL 16.15 on 2026-12-07; 046–047 down/up round-trips verified on the test database. Total permission keys: 64.

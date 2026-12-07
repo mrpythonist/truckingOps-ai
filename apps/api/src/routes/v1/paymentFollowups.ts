@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { notFound } from '../../errors';
 import { requireAuth, requirePermission } from '../../middleware/auth';
+import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
 import { validateBody } from '../../middleware/validate';
 import {
@@ -29,7 +30,7 @@ import {
  */
 
 export const paymentFollowupRouter = Router();
-paymentFollowupRouter.use(requireAuth, tenantContext);
+paymentFollowupRouter.use(requireAuth, tenantContext, idempotency);
 
 const prepareSchema = z.object({
   invoice_id: z.string().uuid(),

@@ -23,6 +23,8 @@ export interface TrackingStub {
   base: string;
   locationCalls: () => number;
   setFailNext: (status: number) => void;
+  /** Fail the next N location calls with the status (default 1 via setFailNext). */
+  setFailNextCount: (status: number, count: number) => void;
   setVehicles: (vehicles: Record<string, unknown>[]) => void;
   close: () => void;
 }
@@ -30,6 +32,7 @@ export interface TrackingStub {
 export async function startTrackingStub(): Promise<TrackingStub> {
   let locationCalls = 0;
   let failNext = 0;
+  let failNextCount = 0;
   // Default vehicles report "now" so a sync gives fresh positions; tests
   // that need stale data move recorded_at back with SQL.
   const nowIso = new Date().toISOString();
@@ -85,9 +88,9 @@ export async function startTrackingStub(): Promise<TrackingStub> {
         send(401, { message: 'Unauthorized' });
         return;
       }
-      if (failNext) {
+      if (failNextCount > 0) {
         const status = failNext;
-        failNext = 0;
+        failNextCount -= 1;
         send(status, { message: `stub failure ${status}` });
         return;
       }
@@ -101,9 +104,9 @@ export async function startTrackingStub(): Promise<TrackingStub> {
         send(401, { message: 'Unauthorized' });
         return;
       }
-      if (failNext) {
+      if (failNextCount > 0) {
         const status = failNext;
-        failNext = 0;
+        failNextCount -= 1;
         send(status, { message: `stub failure ${status}` });
         return;
       }
@@ -124,6 +127,11 @@ export async function startTrackingStub(): Promise<TrackingStub> {
     locationCalls: () => locationCalls,
     setFailNext: (status: number) => {
       failNext = status;
+      failNextCount = 1;
+    },
+    setFailNextCount: (status: number, count: number) => {
+      failNext = status;
+      failNextCount = count;
     },
     setVehicles: (next: Record<string, unknown>[]) => {
       vehicles = next;

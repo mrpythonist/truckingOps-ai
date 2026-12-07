@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { conflict, notFound } from '../../errors';
 import { requireAuth, requirePermission } from '../../middleware/auth';
+import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
 import { validateBody } from '../../middleware/validate';
 import {
@@ -35,7 +36,7 @@ import {
  */
 
 export const coordinationRouter = Router();
-coordinationRouter.use(requireAuth, tenantContext);
+coordinationRouter.use(requireAuth, tenantContext, idempotency);
 
 const subjectType = z.enum(SUBJECT_TYPES);
 const agentKey = z.enum(AGENT_KEYS);

@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { notFound } from '../../errors';
 import { requireAuth, requirePermission } from '../../middleware/auth';
+import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
 import { validateBody } from '../../middleware/validate';
 import {
@@ -27,7 +28,7 @@ import {
  */
 
 export const loadTrackingRouter = Router();
-loadTrackingRouter.use(requireAuth, tenantContext);
+loadTrackingRouter.use(requireAuth, tenantContext, idempotency);
 
 const linkSchema = z.object({
   vehicle_external_id: z.string().min(1).max(200),

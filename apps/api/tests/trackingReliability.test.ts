@@ -251,7 +251,9 @@ describe('tracking and communication reliability (v0.7.5)', () => {
       .post('/v1/tracking/connections/samsara/connect')
       .set('Authorization', `Bearer ${org.access_token}`)
       .send({ api_key: 'stub-tracking-token' });
-    stub.setFailNext(500);
+    // Fail all three in-call attempts (fetchWithRetry retries 500s),
+    // so the run itself fails.
+    stub.setFailNextCount(500, 3);
     const res = await request(app)
       .post('/v1/tracking/connections/samsara/sync')
       .set('Authorization', `Bearer ${org.access_token}`)
@@ -291,7 +293,9 @@ describe('tracking and communication reliability (v0.7.5)', () => {
       .post('/v1/tracking/connections/samsara/connect')
       .set('Authorization', `Bearer ${org.access_token}`)
       .send({ api_key: 'stub-tracking-token' });
-    stub.setFailNext(429);
+    // Fail all three in-call attempts (fetchWithRetry retries 429s),
+    // so the run itself fails.
+    stub.setFailNextCount(429, 3);
     const res = await request(app)
       .post('/v1/tracking/connections/samsara/sync')
       .set('Authorization', `Bearer ${org.access_token}`)

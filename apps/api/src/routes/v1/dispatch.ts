@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { notFound } from '../../errors';
 import { requireAuth, requirePermission } from '../../middleware/auth';
+import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
 import { validateBody } from '../../middleware/validate';
 import {
@@ -25,7 +26,7 @@ import {
  */
 
 export const dispatchRouter = Router();
-dispatchRouter.use(requireAuth, tenantContext);
+dispatchRouter.use(requireAuth, tenantContext, idempotency);
 
 const createSchema = z.object({
   driver_id: z.string().uuid(),

@@ -196,7 +196,7 @@ export async function handleQboCallback(
   if (!code || !state) throw validationError('Missing code or state in the OAuth callback');
   let decoded: { org: string; provider: string };
   try {
-    decoded = jwt.verify(state, config.JWT_SECRET) as typeof decoded;
+    decoded = jwt.verify(state, config.JWT_SECRET, { algorithms: ['HS256'] }) as typeof decoded;
   } catch {
     throw new ApiError('FORBIDDEN', 403, 'Invalid or expired OAuth state');
   }

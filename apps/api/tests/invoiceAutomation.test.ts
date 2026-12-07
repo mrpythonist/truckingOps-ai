@@ -244,7 +244,9 @@ describe('failed submissions', () => {
       .post(`/v1/invoices/${invoiceId}/submissions`)
       .set('Authorization', `Bearer ${org.access_token}`)
       .send({ channel: 'quickbooks' });
-    qbo.setFailNextInvoice(true);
+    // Fail all three in-call attempts (fetchWithRetry retries 500s),
+    // so the execution itself fails and the retry step can recover it.
+    qbo.setFailInvoiceCount(3);
     const decided = await decideSubmissionApproval(mfaToken, invoiceId, 'approved');
     expect(decided.status).toBe(200);
     expect(decided.body.data.submission_execution.status).toBe('failed');

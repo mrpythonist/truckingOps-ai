@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { notFound } from '../../errors';
 import { requireAuth, requirePermission } from '../../middleware/auth';
+import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
 import { validateBody } from '../../middleware/validate';
 import {
@@ -34,7 +35,7 @@ import {
  */
 
 export const complianceRouter = Router();
-complianceRouter.use(requireAuth, tenantContext);
+complianceRouter.use(requireAuth, tenantContext, idempotency);
 
 const documentKinds = [
   'cdl',

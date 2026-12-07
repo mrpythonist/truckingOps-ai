@@ -7,7 +7,7 @@ describe('migrations and seed data', () => {
     await closeTestResources();
   });
 
-  it('all forty-five migrations are applied', async () => {
+  it('all forty-seven migrations are applied', async () => {
     const rows = await query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version`,
     );
@@ -57,6 +57,8 @@ describe('migrations and seed data', () => {
       '043',
       '044',
       '045',
+      '046',
+      '047',
     ]);
   });
 

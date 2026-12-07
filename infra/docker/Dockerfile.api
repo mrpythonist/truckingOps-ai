@@ -6,6 +6,11 @@ COPY apps/api/package.json apps/api/
 RUN npm install --workspace=apps/api --no-audit --no-fund
 COPY packages/shared packages/shared
 COPY apps/api apps/api
+# The shared package must be built first: its exports point at
+# ./dist/index.js, and the API imports values (dueDateFromTerms,
+# agingBucket) from it. Without this step the tsc build fails with
+# "cannot find module '@truckingops/shared'".
+RUN npm run build --workspace=@truckingops/shared
 RUN npm run build --workspace=apps/api
 ENV NODE_ENV=production
 EXPOSE 3001

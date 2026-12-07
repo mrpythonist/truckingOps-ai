@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { getQueueCounts } from '../../services/queue';
+import { enqueueJob, getQueueCounts, type JobType } from '../../services/queue';
+import { recoverStaleExecutions, STALE_EXECUTION_THRESHOLD_MINUTES } from '../../services/recoveryService';
 import {
   createAssignment,
   evaluateSla,
@@ -28,7 +29,7 @@ import { requireAuth, requirePermission, requirePlatformAdmin } from '../../midd
 import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
 import { query, queryOne } from '../../db';
-import { notFound, validationError } from '../../errors';
+import { conflict, notFound, validationError } from '../../errors';
 import { validateBody } from '../../middleware/validate';
 import { audit } from '../../services/auditService';
 
@@ -432,6 +433,141 @@ adminRouter.get('/queue', requirePermission('audit:view'), async (_req: Request,
   const counts = await getQueueCounts();
   res.status(200).json({ queue: 'truckingops', counts });
 });
+
+// --- Dead-letter queue (v0.9.7) ---
+
+interface DeadLetterRow {
+  id: string;
+  organization_id: string | null;
+  job_type: string;
+  job_id: string;
+  payload: Record<string, unknown>;
+  error: string;
+  attempts: number;
+  status: string;
+  failed_at: string;
+  retried_at: string | null;
+  retried_job_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+const DEAD_LETTER_COLUMNS = `id, organization_id, job_type, job_id, payload, error, attempts,
+  status, failed_at, retried_at, retried_job_id, created_at, updated_at`;
+
+adminRouter.get(
+  '/dead-letter-jobs',
+  requirePlatformAdmin,
+  async (req: Request, res: Response) => {
+    const { page, perPage, offset } = pagination(req);
+    const status = typeof req.query.status === 'string' ? req.query.status : null;
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (status) {
+      if (!['pending', 'retried', 'discarded'].includes(status)) {
+        throw validationError('status must be pending, retried, or discarded');
+      }
+      params.push(status);
+      conditions.push(`status = $${params.length}`);
+    }
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const rows = await query<DeadLetterRow>(
+      `SELECT ${DEAD_LETTER_COLUMNS} FROM dead_letter_jobs
+       ${where} ORDER BY failed_at DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, perPage, offset],
+    );
+    const totalRow = await queryOne<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM dead_letter_jobs ${where}`,
+      params,
+    );
+    await adminAudit(req, 'admin.dead_letter_jobs.view', 'dead_letter_job', 'list', {
+      page,
+      status,
+    });
+    res.status(200).json({
+      data: rows,
+      pagination: { page, per_page: perPage, total: Number(totalRow?.count ?? 0) },
+    });
+  },
+);
+
+adminRouter.post(
+  '/dead-letter-jobs/:id/retry',
+  requirePlatformAdmin,
+  async (req: Request, res: Response) => {
+    const row = await queryOne<DeadLetterRow>(
+      `SELECT ${DEAD_LETTER_COLUMNS} FROM dead_letter_jobs WHERE id = $1`,
+      [req.params.id],
+    );
+    if (!row) throw notFound('Dead-letter job not found');
+    if (row.status !== 'pending') {
+      throw conflict(`Dead-letter job is already ${row.status}`);
+    }
+    // Re-enqueue the original type + payload as a fresh job. If it
+    // fails again it lands in the dead-letter table as a new row;
+    // this row stays 'retried' with the new job id for traceability.
+    const newJobId = await enqueueJob(row.job_type as JobType, row.payload);
+    const updated = await queryOne<DeadLetterRow>(
+      `UPDATE dead_letter_jobs
+       SET status = 'retried', retried_at = now(), retried_job_id = $1, updated_at = now()
+       WHERE id = $2 RETURNING ${DEAD_LETTER_COLUMNS}`,
+      [newJobId, row.id],
+    );
+    await adminAudit(req, 'admin.dead_letter_jobs.retry', 'dead_letter_job', row.id, {
+      job_type: row.job_type,
+      retried_job_id: newJobId,
+    });
+    res.status(200).json({ data: updated });
+  },
+);
+
+adminRouter.post(
+  '/dead-letter-jobs/:id/discard',
+  requirePlatformAdmin,
+  async (req: Request, res: Response) => {
+    const row = await queryOne<DeadLetterRow>(
+      `SELECT ${DEAD_LETTER_COLUMNS} FROM dead_letter_jobs WHERE id = $1`,
+      [req.params.id],
+    );
+    if (!row) throw notFound('Dead-letter job not found');
+    if (row.status !== 'pending') {
+      throw conflict(`Dead-letter job is already ${row.status}`);
+    }
+    const updated = await queryOne<DeadLetterRow>(
+      `UPDATE dead_letter_jobs SET status = 'discarded', updated_at = now()
+       WHERE id = $1 RETURNING ${DEAD_LETTER_COLUMNS}`,
+      [row.id],
+    );
+    await adminAudit(req, 'admin.dead_letter_jobs.discard', 'dead_letter_job', row.id, {
+      job_type: row.job_type,
+    });
+    res.status(200).json({ data: updated });
+  },
+);
+
+// --- Maintenance (v0.9.7) ---
+
+const recoverStaleSchema = z.object({
+  threshold_minutes: z.number().int().min(5).max(1440).optional(),
+});
+
+adminRouter.post(
+  '/maintenance/recover-stale',
+  requirePlatformAdmin,
+  validateBody(recoverStaleSchema),
+  async (req: Request, res: Response) => {
+    const threshold =
+      (req.body as { threshold_minutes?: number }).threshold_minutes ??
+      STALE_EXECUTION_THRESHOLD_MINUTES;
+    const result = await recoverStaleExecutions(threshold);
+    await adminAudit(req, 'admin.maintenance.recover_stale', 'maintenance', 'recover-stale', {
+      threshold_minutes: threshold,
+      ...result,
+    });
+    res.status(200).json({ data: { threshold_minutes: threshold, ...result } });
+  },
+);
 
 // --- Service management (v0.9.1, admin side) ---
 

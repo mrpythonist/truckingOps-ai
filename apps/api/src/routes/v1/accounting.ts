@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { queryOne } from '../../db';
 import { notFound } from '../../errors';
 import { requireAuth, requirePermission } from '../../middleware/auth';
+import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
 import { validateBody } from '../../middleware/validate';
 import {
@@ -47,7 +48,7 @@ export async function qboCallbackHandler(req: Request, res: Response): Promise<v
   res.status(200).json({ data: result });
 }
 
-accountingRouter.use(requireAuth, tenantContext);
+accountingRouter.use(requireAuth, tenantContext, idempotency);
 
 /** GET /v1/accounting/quickbooks — connection status (no tokens, ever). */
 accountingRouter.get(

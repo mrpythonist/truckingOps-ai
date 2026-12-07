@@ -5,7 +5,7 @@ import {
   app,
   closeTestResources,
   decideInvoiceApproval,
-  loginWithMfa,
+  loginWithMfaOnce,
   makeReadyInvoice,
   registerOrg,
   seedDeliveredLoad,
@@ -175,7 +175,7 @@ async function makeApprovedInvoice(org: TestOrg): Promise<string> {
     .set('Authorization', `Bearer ${org.access_token}`)
     .send({});
   expect(submitted.status).toBe(200);
-  const mfaToken = await loginWithMfa(org.access_token, org.email, org.password);
+  const mfaToken = await loginWithMfaOnce(org.access_token, org.email, org.password);
   const decided = await decideInvoiceApproval(mfaToken, invoiceId, 'approved');
   expect(decided.status).toBe(200);
   return invoiceId;

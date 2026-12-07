@@ -332,24 +332,99 @@ Agent configuration covers: enabled/disabled, approval policy per action categor
 
 Analytics endpoints return aggregates computed from real data. They never return fabricated or placeholder figures. An empty tenant returns zeros and empty series, stated as such.
 
-## 16. Subscriptions and usage (PLANNED)
+## 16. Subscriptions and usage (implemented v0.9.2–v0.9.3)
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/subscriptions/me` | GET | Current plan, status, period, price |
-| `/usage` | GET | Usage for the current period: agent executions, documents processed, LLM tokens, API requests, storage |
-| `/usage/costs` | GET | Cost breakdown per agent and per workflow (Owner only) |
+| `/billing/plans` | GET | Pricing plans (hypothesis tiers; Enterprise price is null until priced) |
+| `/billing/subscription` | POST | Create a subscription (14-day trial by default; mock provider ids) |
+| `/billing/subscription` | GET | Current subscription |
+| `/billing/subscription/change-plan` | POST | Change plan (closes the old subscription, opens a new one) |
+| `/billing/subscription/cancel` | POST | Cancel at period end or immediately |
+| `/billing/invoices/generate` | POST | Generate the invoice for a subscription + period (409 on duplicate; Enterprise refused until priced) |
+| `/billing/invoices` | GET | Billing history |
+| `/billing/invoices/:id` | GET | One invoice with lines and payment attempts |
+| `/billing/invoices/:id/record-payment` | POST | Record a mock payment (success → paid; failure → invoice failed, subscription past_due, dunning +1, retry in 3 days) |
+| `/usage/records` | POST | Record metered usage (`usage:manage`) |
+| `/usage/summary` | GET | Usage and cost summary for a period (`usage:view`); `cost_known: false` and `unpriced_metrics` when a used metric has no measured rate |
+| `/usage/margin` | GET | Gross margin for one customer (Platform Admin only; revenue is paid invoices, cost is usage × measured rates) |
+| `/usage/limits` | GET | Monthly usage limits |
+| `/usage/cost-alerts` | GET | Cost alerts (optional `?status=`) |
+| `/usage/cost-alerts` | POST | Create a cost alert (`usage:manage`) |
+| `/usage/cost-alerts/:id/acknowledge` | POST | Acknowledge a triggered alert (`usage:manage`) |
+| `/admin/pricing-plans/:key` | PATCH | Platform Admin: set a plan's overage rate |
+| `/admin/subscriptions/:id` | PATCH | Platform Admin: set a subscription's onboarding fee |
+| `/admin/cost-rates` | GET | Platform Admin: all measured cost rates |
+| `/admin/cost-rates` | POST | Platform Admin: set (or clear) a cost rate — only from a measured pilot cost |
+| `/admin/organizations/:id/usage-limits` | POST | Platform Admin: set a monthly usage limit for a customer |
 
-## 17. Webhooks out (PLANNED)
+Permissions: `billing:view`, `billing:manage`, `usage:view`, `usage:manage`. Stripe is mock-only (`STRIPE_MODE` fails startup on any other value); no network call is ever made. Overage is charged only when a rate is set; otherwise the invoice reports `overage_unpriced: true` and charges 0 for it.
+
+## 17. Customer onboarding (implemented v0.9.0)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/onboarding/checklist` | GET | The organization's nine-step checklist (created on first read; each step completes only against live data) |
+| `/onboarding/checklist/steps/:step/complete` | POST | Mark a step complete (validated against live data; `readiness_review` only when every other step is complete or skipped, and only it flips `onboarding_status` to `complete`) |
+| `/onboarding/checklist/steps/:step/skip` | POST | Skip a skippable step with a note (user invitations, integration onboarding, initial data sync) |
+| `/onboarding/invitations` | POST | Invite a user (hashed 64-hex token, 7-day expiry, one pending per email; Platform Admin cannot be invited) |
+| `/onboarding/invitations` | GET | List invitations |
+| `/onboarding/invitations/:id/revoke` | POST | Revoke a pending invitation |
+| `/onboarding/invitations/accept` | POST | Unauthenticated: accept an invitation with its token (creates the user, email verified) |
+
+Permissions: `onboarding:view`, `onboarding:manage`. Invitation emails are log-mode only (never sent).
+
+## 18. Service management (implemented v0.9.1)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/service/config` | GET | The organization's service config (created on first read with plan-derived defaults) |
+| `/service/assignments` | GET | Supervision assignments for the organization |
+| `/service/sla-events` | GET | SLA events for the organization |
+| `/service/support-history` | GET | The organization's tickets with message counts |
+| `/admin/service-configs` | GET | Platform Admin: all service configs |
+| `/admin/service-configs/:organizationId` | PATCH | Platform Admin: change a customer's config |
+| `/admin/supervision-assignments` | GET | Platform Admin: all assignments |
+| `/admin/organizations/:id/supervision-assignments` | POST | Platform Admin: create an assignment (one open per subject; a second create returns the existing row) |
+| `/admin/supervision-assignments/:id` | PATCH | Platform Admin: assign / move / resolve an assignment (resolved is terminal) |
+| `/admin/sla-events` | GET | Platform Admin: all SLA events |
+| `/admin/organizations/:id/sla-events/evaluate` | POST | Platform Admin: evaluate SLA targets for a customer |
+| `/admin/supervision-queue` | GET | Platform Admin: queue overview with open counts by queue and status |
+
+Permissions: `service:view` (Owner + Office/AR Clerk), `service:manage` (Platform Admin). Response/resolution targets come from the config's hours; a breach is recorded with `breached_at` at the target instant when nothing was recorded.
+
+## 19. Customer support center (implemented v0.9.4)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/kb` | GET | Public: published knowledge-base articles (optional `?category=`) |
+| `/kb/:slug` | GET | Public: one published article (drafts return 404) |
+| `/incidents` | GET | Public: service incidents |
+| `/incidents/:id` | GET | Public: one incident with its updates |
+| `/feedback` | POST | Tenant: send feedback (`feature_request`, `bug_report`, `general`) |
+| `/feedback` | GET | Tenant: the organization's feedback with status and admin notes |
+| `/admin/kb-articles` | POST | Platform Admin: write an article |
+| `/admin/kb-articles` | GET | Platform Admin: all articles including drafts |
+| `/admin/kb-articles/:id` | PATCH | Platform Admin: edit an article |
+| `/admin/kb-articles/:id/status` | POST | Platform Admin: publish / unpublish |
+| `/admin/incidents` | POST | Platform Admin: record an incident |
+| `/admin/incidents/:id` | PATCH | Platform Admin: update an incident (resolving sets `resolved_at`; reopening clears it) |
+| `/admin/incidents/:id/updates` | POST | Platform Admin: post an incident update |
+| `/admin/feedback` | GET | Platform Admin: all feedback |
+| `/admin/feedback/:id` | PATCH | Platform Admin: set feedback status and an optional admin note |
+
+No new permissions (admin management is `requirePlatformAdmin`; feedback is open to any authenticated tenant user, like support tickets). The public KB and incident routes are mounted directly on the app, outside the `/v1` router: root-mounted tenant routers apply `requireAuth` to every `/v1/*` path, so a public route cannot live inside it. No KB articles or incidents are seeded.
+
+## 20. Webhooks out (PLANNED)
 
 Tenants can register outbound webhook endpoints to receive events (`load.approved`, `invoice.submitted`, `payment.received`, `exception.created`, `approval.requested`). Outbound webhooks are signed with a per-tenant secret, retried with backoff, and delivered at most once per attempt with idempotency keys. This is a Phase 2 feature; it is listed here so the event names are stable from the start.
 
-## 18. Versioning and deprecation
+## 21. Versioning and deprecation
 
 - The API is versioned in the URL (`/v1`). Backward-compatible additions (new fields, new endpoints) do not require a new version.
 - Breaking changes require a new version and a migration note. The old version is supported for at least 90 days after the new version is announced, and the deprecation is communicated in the changelog and in a `Deprecation` response header.
 
-## 19. Marketing (implemented v0.3.0)
+## 22. Marketing (implemented v0.3.0)
 
 | Endpoint | Method | Purpose |
 |---|---|---|

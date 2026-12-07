@@ -15,6 +15,7 @@ import {
   type ValidationIssue,
 } from './loadValidation';
 import { createNotification } from './notificationService';
+import { recordUsageForExecution } from './usageService';
 
 /**
  * Load-intake pipeline (v0.4.4): turns a synced email message into a draft
@@ -263,6 +264,18 @@ async function createExecutionTrace(
         ],
       );
       agentExecutionId = execution?.id ?? null;
+    }
+    // Metering (v0.9.3): one agent_execution usage row per execution.
+    // Best-effort — a metering failure must never break intake.
+    if (agentExecutionId) {
+      try {
+        await recordUsageForExecution(ctx.organizationId, agentExecutionId);
+      } catch (err) {
+        logger.error(
+          { err, agent_execution_id: agentExecutionId },
+          'Usage metering failed for a load-intake execution; intake continues',
+        );
+      }
     }
   }
   return { workflowExecutionId, agentExecutionId };

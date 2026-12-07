@@ -36,7 +36,7 @@ export type ReportKind =
   | 'outstanding_invoices'
   | 'exceptions_summary';
 
-export const REPORT_KINDS: ReportKind[] = [
+export const REPORT_KINDS = [
   'daily_summary',
   'revenue',
   'utilization',
@@ -44,7 +44,7 @@ export const REPORT_KINDS: ReportKind[] = [
   'missing_pod',
   'outstanding_invoices',
   'exceptions_summary',
-];
+] as const;
 
 export interface OperationsReportRow {
   id: string;

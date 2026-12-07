@@ -22,11 +22,15 @@ export interface DashboardData {
   recent_activity: Array<{ action: string; subject_type: string | null; created_at: string }>;
 }
 
-export async function apiFetch(path: string, token: string, init?: RequestInit): Promise<Response> {
+export async function apiFetch(
+  path: string,
+  token?: string,
+  init?: RequestInit,
+): Promise<Response> {
   return fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${token}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       'Content-Type': 'application/json',
       ...(init?.headers ?? {}),
     },

@@ -17,10 +17,7 @@ import {
   executeDriverMessage,
   markDriverMessageRejected,
 } from '../../services/driverCommunicationService';
-import {
-  executeFollowup,
-  markFollowupRejected,
-} from '../../services/paymentFollowupService';
+import { executeFollowup, markFollowupRejected } from '../../services/paymentFollowupService';
 import { applyDispatchApproval, applyDispatchRejection } from '../../services/dispatchService';
 import {
   executeSubmission,

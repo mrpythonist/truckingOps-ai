@@ -45,14 +45,7 @@ export type AgentKey = (typeof AGENT_KEYS)[number];
 
 export type SubjectType = 'load' | 'invoice' | 'driver' | 'truck' | 'trailer' | 'broker';
 
-export const SUBJECT_TYPES: SubjectType[] = [
-  'load',
-  'invoice',
-  'driver',
-  'truck',
-  'trailer',
-  'broker',
-];
+export const SUBJECT_TYPES = ['load', 'invoice', 'driver', 'truck', 'trailer', 'broker'] as const;
 
 export interface WorkflowStateRow {
   id: string;

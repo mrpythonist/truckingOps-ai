@@ -8,7 +8,7 @@ import {
   app,
   closeTestResources,
   decideInvoiceApproval,
-  loginWithMfa,
+  loginWithMfaOnce,
   makeReadyInvoice,
   registerOrg,
   seedDeliveredLoad,
@@ -242,7 +242,7 @@ describe('invoice generation (v0.6.3)', () => {
   });
 
   it('approves through the approval center with MFA and rejects with an exception', async () => {
-    const mfaToken = await loginWithMfa(org.access_token, org.email, org.password);
+    const mfaToken = await loginWithMfaOnce(org.access_token, org.email, org.password);
     const approvedId = await makeReadyInvoice(
       org,
       (await seedDeliveredLoad(org.organization_id)).loadId,
@@ -287,7 +287,7 @@ describe('invoice generation (v0.6.3)', () => {
   });
 
   it('refuses an edited decision on an invoice approval', async () => {
-    const mfaToken = await loginWithMfa(org.access_token, org.email, org.password);
+    const mfaToken = await loginWithMfaOnce(org.access_token, org.email, org.password);
     const invoiceId = await makeReadyInvoice(
       org,
       (await seedDeliveredLoad(org.organization_id)).loadId,

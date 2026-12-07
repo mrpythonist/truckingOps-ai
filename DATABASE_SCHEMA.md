@@ -400,6 +400,99 @@ One row per metered unit of work, or an aggregated daily rollup per tenant per m
 
 - `recovered_from_id UUID FK → workflow_executions.id` (nullable): a recovery creates a NEW running execution linked to the failed one; the original stays failed.
 
+### 4.13 Customer onboarding, service management, subscription billing, usage and costs, customer support (added in Phase 8, migrations 041–045)
+
+**onboarding_checklists** (041)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK` (unique: one checklist per organization), `status TEXT NOT NULL DEFAULT 'pending'` (pending, in_progress, complete), `started_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `completed_at TIMESTAMPTZ`, `created_at`, `updated_at`.
+
+**onboarding_checklist_items** (041)
+
+- `id UUID PK`, `checklist_id UUID NOT NULL FK → onboarding_checklists.id` (CASCADE), `step_key TEXT NOT NULL` (registration, organization_setup, fleet_setup, user_invitations, integration_onboarding, agent_configuration, approval_policy_setup, initial_data_sync, readiness_review), `title TEXT NOT NULL`, `status TEXT NOT NULL DEFAULT 'pending'` (pending, complete, skipped), `completed_by UUID FK`, `completed_at TIMESTAMPTZ`, `created_at`, `updated_at`.
+- Unique (checklist_id, step_key). Permissions: `onboarding:view`, `onboarding:manage`.
+
+**user_invitations** (041)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `email CITEXT NOT NULL`, `role_id UUID NOT NULL FK`, `token_hash TEXT NOT NULL` (SHA-256 of a 64-hex token; the token itself is never stored), `status TEXT NOT NULL DEFAULT 'pending'` (pending, accepted, expired, revoked), `invited_by UUID FK`, `expires_at TIMESTAMPTZ NOT NULL` (7 days), `accepted_user_id UUID FK`, `created_at`, `updated_at`.
+- Partial unique index: one pending invitation per (organization_id, email).
+
+**organizations.onboarding_status** — already existed (migration 001); v0.9.0 flips it to `complete` only when the `readiness_review` step completes.
+
+**service_configs** (042)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK` (unique: one config per organization), `supervision_queue TEXT NOT NULL DEFAULT 'shared'` (shared, priority, dedicated — the plan tier), `sla_response_hours INT NOT NULL DEFAULT 24`, `sla_resolution_hours INT NOT NULL DEFAULT 72`, `escalation_contact_email TEXT`, `notes TEXT`, `updated_by UUID FK`, `created_at`, `updated_at`.
+- Plan-derived defaults on first read: Starter shared 24h/72h, Growth shared 8h/48h, Professional priority 4h/24h, Enterprise dedicated 1h/8h.
+
+**supervision_assignments** (042)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `subject_type TEXT NOT NULL` (exception, approval, support_ticket, payment_followup, compliance_task, load, invoice), `subject_id UUID NOT NULL`, `queue TEXT NOT NULL DEFAULT 'shared'` (shared, priority, dedicated), `assigned_to UUID FK` (must hold the Platform Admin role), `status TEXT NOT NULL DEFAULT 'pending'` (pending, assigned, in_progress, resolved — resolved is terminal), `notes TEXT`, `created_by UUID NOT NULL`, `assigned_at TIMESTAMPTZ`, `resolved_at TIMESTAMPTZ`, `created_at`, `updated_at`.
+- Partial unique index: one open assignment per (organization_id, subject_type, subject_id) while status is pending/assigned/in_progress; a second create returns the existing row.
+
+**sla_events** (042)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `subject_type TEXT NOT NULL` (same seven values), `subject_id UUID NOT NULL`, `kind TEXT NOT NULL` (response, resolution), `target_at TIMESTAMPTZ NOT NULL`, `breached_at TIMESTAMPTZ` (the target instant when nothing was recorded), `status TEXT NOT NULL DEFAULT 'open'` (open, met, breached), `created_at`, `updated_at`.
+- Unique (organization_id, subject_type, subject_id, kind).
+
+**support_tickets.category** (042)
+
+- `category TEXT` (NULL or general, onboarding, integration, billing, incident, feedback): added for the v0.9.1 support history and the v0.9.4 support center. Permissions: `service:view`, `service:manage`.
+
+**pricing_plans** (043)
+
+- `key TEXT PRIMARY KEY` (starter, growth, professional, enterprise), `name TEXT NOT NULL`, `monthly_price_cents INT` (NULL for Enterprise — custom, not yet priced), `loads_included INT` (NULL for Enterprise), `email_accounts INT`, `features JSONB NOT NULL DEFAULT '[]'`, `overage_cents_per_load INT` (NULL until a pilot measures cost per load), `active BOOLEAN NOT NULL DEFAULT TRUE`, `created_at`, `updated_at`.
+- Seeded with the four hypothesis tiers from PRICING_MODEL.md; prices are hypotheses, never market rates. The onboarding fee lives on `subscriptions.onboarding_fee_cents` (009), not on the plan.
+
+**subscriptions.provider_*** (043)
+
+- `subscriptions` gains `provider TEXT NOT NULL DEFAULT 'stripe_mock'`, `provider_customer_id TEXT`, `provider_subscription_id TEXT`, `trial_ends_at TIMESTAMPTZ`, `cancel_at_period_end BOOLEAN NOT NULL DEFAULT false`, `cancelled_at TIMESTAMPTZ`, `dunning_attempts INT NOT NULL DEFAULT 0`, `next_retry_at TIMESTAMPTZ`. Provider ids are deterministic mock ids (`cus_mock_…`, `sub_mock_…`); no live Stripe is wired.
+
+**billing_invoices** (043)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `subscription_id UUID FK`, `number TEXT NOT NULL` (`BILL-0001…` per organization), `period_start DATE NOT NULL`, `period_end DATE NOT NULL`, `subtotal_cents INT NOT NULL`, `overage_cents INT NOT NULL DEFAULT 0`, `onboarding_cents INT NOT NULL DEFAULT 0`, `total_cents INT NOT NULL`, `overage_unpriced BOOLEAN NOT NULL DEFAULT FALSE`, `status TEXT NOT NULL DEFAULT 'draft'` (draft, issued, paid, failed, void), `due_date DATE` (period end + 14 days), `paid_at TIMESTAMPTZ`, `created_at`, `updated_at`.
+- Unique (organization_id, subscription_id, period_start, period_end): one invoice per subscription + period.
+
+**billing_invoice_lines** (043)
+
+- `id UUID PK`, `billing_invoice_id UUID NOT NULL FK` (CASCADE), `description TEXT NOT NULL`, `kind TEXT NOT NULL` (subscription, overage, onboarding, adjustment), `quantity NUMERIC NOT NULL`, `unit_cents INT`, `amount_cents INT NOT NULL`, `created_at`.
+
+**billing_payments** (043)
+
+- `id UUID PK`, `billing_invoice_id UUID NOT NULL FK` (CASCADE), `amount_cents INT NOT NULL`, `status TEXT NOT NULL DEFAULT 'pending'` (pending, succeeded, failed), `provider_reference TEXT` (deterministic mock `ch_mock_…`), `failure_reason TEXT`, `attempted_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `created_at`.
+- Permissions: `billing:view`, `billing:manage`.
+
+**cost_rates** (044)
+
+- `metric TEXT NOT NULL PRIMARY KEY` (agent_execution, document_processed, llm_tokens, api_request, storage_gb, human_review_minutes), `unit_cost_cents INT` (NULL = not yet measured — never an invented number), `currency CHAR(3) NOT NULL DEFAULT 'USD'`, `effective_from DATE NOT NULL DEFAULT CURRENT_DATE`, `set_by UUID`, `created_at`, `updated_at`.
+- Seeded with all six metrics at NULL.
+
+**usage_limits** (044)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `metric TEXT NOT NULL`, `limit_quantity NUMERIC NOT NULL`, `period TEXT NOT NULL DEFAULT 'month'` (CHECK period = 'month'), `alert_at_percent INT NOT NULL DEFAULT 80` (1–100), `created_by UUID`, `created_at`, `updated_at`.
+- Unique (organization_id, metric, period). Limits are reporting thresholds, never hard blocks.
+
+**cost_alerts** (044)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `metric TEXT NOT NULL`, `threshold_cents INT NOT NULL`, `usage_cents INT NOT NULL DEFAULT 0` (current month's priced cost), `status TEXT NOT NULL DEFAULT 'active'` (active, triggered, acknowledged), `triggered_at TIMESTAMPTZ`, `acknowledged_by UUID`, `acknowledged_at TIMESTAMPTZ`, `created_at`, `updated_at`.
+- Permissions: `usage:view`, `usage:manage`. Metering reads `usage_records` (009); one `agent_execution` row per agent execution, deduped on `agent_execution_id`.
+
+**kb_articles** (045)
+
+- `id UUID PK`, `slug TEXT NOT NULL UNIQUE`, `title TEXT NOT NULL`, `body TEXT NOT NULL`, `category TEXT NOT NULL DEFAULT 'general'` (general, onboarding, integration, billing, incident, feedback), `status TEXT NOT NULL DEFAULT 'draft'` (draft, published), `created_by UUID FK`, `published_at TIMESTAMPTZ`, `created_at`, `updated_at`.
+- No articles are seeded; drafts are invisible publicly.
+
+**customer_feedback** (045)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `user_id UUID FK`, `type TEXT NOT NULL` (feature_request, bug_report, general), `subject TEXT NOT NULL`, `body TEXT NOT NULL`, `status TEXT NOT NULL DEFAULT 'new'` (new, reviewed, planned, shipped, declined), `admin_note TEXT`, `created_at`, `updated_at`.
+
+**service_incidents** (045)
+
+- `id UUID PK`, `title TEXT NOT NULL`, `description TEXT NOT NULL`, `status TEXT NOT NULL DEFAULT 'investigating'` (investigating, identified, monitoring, resolved), `severity TEXT NOT NULL DEFAULT 'minor'` (minor, major, critical), `started_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `resolved_at TIMESTAMPTZ` (set on resolve, cleared on reopen), `created_by UUID FK`, `created_at`, `updated_at`.
+
+**service_incident_updates** (045)
+
+- `id UUID PK`, `incident_id UUID NOT NULL FK → service_incidents.id` (CASCADE), `body TEXT NOT NULL`, `status_at_time TEXT NOT NULL` (the incident status when the update was posted), `created_by UUID FK`, `created_at`.
+- No incidents are seeded; an empty status page means "no incident recorded".
+
 ## 5. Migration plan (Phase 1 — implemented 2026-12-04)
 
 Migrations are numbered and applied in order. All 10 applied on PostgreSQL 16.15 on 2026-12-04; full down/up round-trip verified on the test database.
@@ -436,3 +529,13 @@ Seed data in migrations is limited to roles, permissions, agents, and workflows.
 40. `040` agent coordination: `shared_workflow_state`, `agent_handoffs`, `agent_tasks`, `exception_routes`, `workflow_executions.recovered_from_id`, `coordination:view` + `coordination:manage` permissions (v0.8.4).
 
 All 40 migrations applied on PostgreSQL 16.15 on 2026-12-05; 036–040 down/up round-trips verified on the test database. Total permission keys: 56.
+
+## 8. Migration plan (Phase 8 — implemented 2026-12-06)
+
+41. `041` customer onboarding: `onboarding_checklists`, `onboarding_checklist_items`, `user_invitations`, `onboarding:view` + `onboarding:manage` permissions (v0.9.0).
+42. `042` service management: `service_configs`, `supervision_assignments`, `sla_events`, `support_tickets.category`, `service:view` + `service:manage` permissions (v0.9.1).
+43. `043` subscription billing: `pricing_plans` (seeded hypothesis tiers), `subscriptions` provider columns, `billing_invoices`, `billing_invoice_lines`, `billing_payments`, `billing:view` + `billing:manage` permissions (v0.9.2).
+44. `044` usage and costs: `cost_rates` (six metrics seeded NULL), `usage_limits`, `cost_alerts`, `usage:view` + `usage:manage` permissions (v0.9.3).
+45. `045` customer support: `kb_articles`, `customer_feedback`, `service_incidents`, `service_incident_updates`; no new permissions (v0.9.4).
+
+All 45 migrations applied on PostgreSQL 16.15 on 2026-12-06; 041–045 down/up round-trips verified on the test database. Total permission keys: 64.

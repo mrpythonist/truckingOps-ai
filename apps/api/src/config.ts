@@ -66,6 +66,11 @@ const configSchema = z.object({
   MOTIVE_AUTH_URL: z.string().default('https://api.gomotive.com/oauth/authorize'),
   MOTIVE_TOKEN_URL: z.string().default('https://api.gomotive.com/oauth/token'),
   MOTIVE_REDIRECT_URI: z.string().default('http://localhost:3001/v1/tracking/motive/callback'),
+  // Billing provider (v0.9.2). Only 'mock' exists: the adapter never
+  // calls a live provider, and real Stripe keys are Aqib-only. Any
+  // other value fails startup here, loudly, instead of charging a
+  // real card through a half-wired provider.
+  STRIPE_MODE: z.enum(['mock']).default('mock'),
 });
 
 export type Config = z.infer<typeof configSchema>;

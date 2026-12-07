@@ -27,6 +27,15 @@ export function SiteNav() {
         <Link href="/pricing" style={linkStyle}>
           Pricing
         </Link>
+        <Link href="/features" style={linkStyle}>
+          Features
+        </Link>
+        <Link href="/kb" style={linkStyle}>
+          Knowledge base
+        </Link>
+        <Link href="/status" style={linkStyle}>
+          Status
+        </Link>
         <Link href="/demo" style={linkStyle}>
           Request a demo
         </Link>
@@ -61,8 +70,36 @@ export function SiteFooter() {
             Pricing
           </Link>{' '}
           ·{' '}
+          <Link href="/features" style={linkStyle}>
+            Features
+          </Link>{' '}
+          ·{' '}
+          <Link href="/kb" style={linkStyle}>
+            Knowledge base
+          </Link>{' '}
+          ·{' '}
+          <Link href="/status" style={linkStyle}>
+            Status
+          </Link>{' '}
+          ·{' '}
           <Link href="/contact" style={linkStyle}>
             Contact
+          </Link>{' '}
+          ·{' '}
+          <Link href="/privacy" style={linkStyle}>
+            Privacy
+          </Link>{' '}
+          ·{' '}
+          <Link href="/terms" style={linkStyle}>
+            Terms
+          </Link>{' '}
+          ·{' '}
+          <Link href="/service-agreement" style={linkStyle}>
+            Service agreement
+          </Link>{' '}
+          ·{' '}
+          <Link href="/dpa" style={linkStyle}>
+            Data processing
           </Link>{' '}
           ·{' '}
           <Link href="/login" style={linkStyle}>

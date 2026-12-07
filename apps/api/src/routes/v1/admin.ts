@@ -1,6 +1,29 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { getQueueCounts } from '../../services/queue';
+import {
+  createAssignment,
+  evaluateSla,
+  getQueueOverview,
+  listAssignments,
+  listConfigs,
+  listSlaEvents,
+  setAssignmentStatus,
+  updateConfig,
+} from '../../services/serviceManagementService';
+import { setOnboardingFee, setPlanOverageRate } from '../../services/billingService';
+import { getCostRates, setCostRate, setUsageLimit } from '../../services/usageService';
+import {
+  addIncidentUpdate,
+  createIncident,
+  createKbArticle,
+  listFeedback,
+  listKbArticles,
+  setFeedbackStatus,
+  setKbArticleStatus,
+  updateIncident,
+  updateKbArticle,
+} from '../../services/supportCenterService';
 import { requireAuth, requirePermission, requirePlatformAdmin } from '../../middleware/auth';
 import { idempotency } from '../../middleware/rateLimit';
 import { tenantContext } from '../../middleware/tenant';
@@ -409,6 +432,454 @@ adminRouter.get('/queue', requirePermission('audit:view'), async (_req: Request,
   const counts = await getQueueCounts();
   res.status(200).json({ queue: 'truckingops', counts });
 });
+
+// --- Service management (v0.9.1, admin side) ---
+
+const serviceConfigSchema = z.object({
+  supervision_queue: z.enum(['shared', 'priority', 'dedicated']).optional(),
+  sla_response_hours: z.number().int().positive().optional(),
+  sla_resolution_hours: z.number().int().positive().optional(),
+  escalation_contact_email: z.string().email().max(255).nullable().optional(),
+  notes: z.string().max(5000).nullable().optional(),
+});
+
+adminRouter.get('/service-configs', requirePlatformAdmin, async (_req: Request, res: Response) => {
+  const rows = await listConfigs();
+  res.status(200).json({ data: rows });
+});
+
+adminRouter.patch(
+  '/service-configs/:organizationId',
+  requirePlatformAdmin,
+  validateBody(serviceConfigSchema),
+  async (req: Request, res: Response) => {
+    const org = await queryOne<{ id: string }>(
+      `SELECT id FROM organizations WHERE id = $1 AND deleted_at IS NULL`,
+      [req.params.organizationId],
+    );
+    if (!org) throw notFound('Organization not found');
+    const config = await updateConfig(
+      req.params.organizationId,
+      req.user!.id,
+      req.body as z.infer<typeof serviceConfigSchema>,
+    );
+    await adminAudit(req, 'admin.service_config.update', 'service_config', config.id, {
+      organization_id: req.params.organizationId,
+    });
+    res.status(200).json({ data: config });
+  },
+);
+
+adminRouter.get(
+  '/supervision-assignments',
+  requirePlatformAdmin,
+  async (req: Request, res: Response) => {
+    const { page, perPage, offset } = pagination(req);
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const orgId =
+      typeof req.query.organization_id === 'string' ? req.query.organization_id : undefined;
+    let rows = await listAssignments(orgId ?? null, status);
+    const total = rows.length;
+    rows = rows.slice(offset, offset + perPage);
+    res.status(200).json({
+      data: rows,
+      pagination: { page, per_page: perPage, total, total_pages: Math.ceil(total / perPage) },
+    });
+  },
+);
+
+const assignmentSchema = z.object({
+  subject_type: z.enum([
+    'exception',
+    'approval',
+    'support_ticket',
+    'payment_followup',
+    'compliance_task',
+    'load',
+    'invoice',
+  ]),
+  subject_id: z.string().uuid(),
+  notes: z.string().max(5000).optional(),
+});
+
+adminRouter.post(
+  '/organizations/:organizationId/supervision-assignments',
+  requirePlatformAdmin,
+  validateBody(assignmentSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof assignmentSchema>;
+    const org = await queryOne<{ id: string }>(
+      `SELECT id FROM organizations WHERE id = $1 AND deleted_at IS NULL`,
+      [req.params.organizationId],
+    );
+    if (!org) throw notFound('Organization not found');
+    const { assignment, created } = await createAssignment(
+      req.params.organizationId,
+      req.user!.id,
+      body.subject_type,
+      body.subject_id,
+      body.notes,
+    );
+    await adminAudit(
+      req,
+      'admin.supervision_assignment.create',
+      'supervision_assignment',
+      assignment.id,
+      {
+        organization_id: req.params.organizationId,
+        created,
+      },
+    );
+    res.status(created ? 201 : 200).json({ data: { ...assignment, created } });
+  },
+);
+
+const assignmentUpdateSchema = z.object({
+  status: z.enum(['pending', 'assigned', 'in_progress', 'resolved']).optional(),
+  assigned_to: z.string().uuid().optional(),
+});
+
+adminRouter.patch(
+  '/supervision-assignments/:id',
+  requirePlatformAdmin,
+  validateBody(assignmentUpdateSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof assignmentUpdateSchema>;
+    const current = await queryOne<{ status: string }>(
+      `SELECT status FROM supervision_assignments WHERE id = $1`,
+      [req.params.id],
+    );
+    if (!current) throw notFound('Supervision assignment not found');
+    const updated = await setAssignmentStatus(
+      null,
+      req.user!.id,
+      req.params.id,
+      body.status ?? current.status,
+      body.assigned_to,
+    );
+    await adminAudit(
+      req,
+      'admin.supervision_assignment.update',
+      'supervision_assignment',
+      req.params.id,
+      {
+        status: updated.status,
+      },
+    );
+    res.status(200).json({ data: updated });
+  },
+);
+
+adminRouter.get('/sla-events', requirePlatformAdmin, async (req: Request, res: Response) => {
+  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+  const orgId =
+    typeof req.query.organization_id === 'string' ? req.query.organization_id : undefined;
+  const rows = await listSlaEvents(orgId ?? null, status);
+  res.status(200).json({ data: rows });
+});
+
+const slaEvaluateSchema = z.object({
+  subject_type: z.enum([
+    'exception',
+    'approval',
+    'support_ticket',
+    'payment_followup',
+    'compliance_task',
+    'load',
+    'invoice',
+  ]),
+  subject_id: z.string().uuid(),
+  subject_created_at: z.string().datetime(),
+  responded_at: z.string().datetime().nullable().optional(),
+  resolved_at: z.string().datetime().nullable().optional(),
+});
+
+adminRouter.post(
+  '/organizations/:organizationId/sla-events/evaluate',
+  requirePlatformAdmin,
+  validateBody(slaEvaluateSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof slaEvaluateSchema>;
+    const events = await evaluateSla(
+      req.params.organizationId,
+      body.subject_type,
+      body.subject_id,
+      new Date(body.subject_created_at),
+      body.responded_at ? new Date(body.responded_at) : null,
+      body.resolved_at ? new Date(body.resolved_at) : null,
+    );
+    res.status(200).json({ data: events });
+  },
+);
+
+adminRouter.get(
+  '/supervision-queue',
+  requirePlatformAdmin,
+  async (_req: Request, res: Response) => {
+    const overview = await getQueueOverview();
+    res.status(200).json({ data: overview });
+  },
+);
+
+// --- Subscription and billing (v0.9.2, admin side) ---
+// Prices are hypotheses; the overage rate and the onboarding fee start
+// unset and are set here by the platform, never invented by the code.
+
+const planRateSchema = z.object({
+  overage_cents_per_load: z.number().int().nonnegative().nullable(),
+});
+
+adminRouter.patch(
+  '/pricing-plans/:key',
+  requirePlatformAdmin,
+  validateBody(planRateSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof planRateSchema>;
+    const plan = await setPlanOverageRate(req.params.key, body.overage_cents_per_load);
+    // The plan key is not a UUID, so it cannot be the audit subject_id
+    // (audit_logs.subject_id is UUID); it travels in details instead.
+    await audit({
+      organization_id: null,
+      user_id: req.user!.id,
+      actor_type: 'admin',
+      actor_id: req.user!.id,
+      action: 'admin.pricing_plan.update',
+      subject_type: 'pricing_plan',
+      subject_id: null,
+      details: { plan: plan.key, overage_cents_per_load: body.overage_cents_per_load },
+      ip_address: req.ip,
+    });
+    res.status(200).json({ data: plan });
+  },
+);
+
+const onboardingFeeSchema = z.object({
+  onboarding_fee_cents: z.number().int().nonnegative().nullable(),
+});
+
+adminRouter.patch(
+  '/subscriptions/:id',
+  requirePlatformAdmin,
+  validateBody(onboardingFeeSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof onboardingFeeSchema>;
+    const subscription = await setOnboardingFee(req.params.id, body.onboarding_fee_cents);
+    await adminAudit(req, 'admin.subscription.update', 'subscription', subscription.id, {
+      onboarding_fee_cents: body.onboarding_fee_cents,
+    });
+    res.status(200).json({ data: subscription });
+  },
+);
+
+// --- Usage and costs (v0.9.3, admin side) ---
+// Rates are set only from measured pilot costs, never from a guess.
+
+adminRouter.get('/cost-rates', requirePlatformAdmin, async (_req: Request, res: Response) => {
+  res.status(200).json({ data: await getCostRates() });
+});
+
+const costRateSchema = z.object({
+  metric: z.string().min(1).max(100),
+  unit_cost_cents: z.number().int().nonnegative().nullable(),
+});
+
+adminRouter.post(
+  '/cost-rates',
+  requirePlatformAdmin,
+  validateBody(costRateSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof costRateSchema>;
+    const rate = await setCostRate(body.metric, body.unit_cost_cents, req.user!.id);
+    await audit({
+      organization_id: null,
+      user_id: req.user!.id,
+      actor_type: 'admin',
+      actor_id: req.user!.id,
+      action: 'admin.cost_rate.update',
+      subject_type: 'cost_rate',
+      subject_id: null,
+      details: { metric: body.metric, unit_cost_cents: body.unit_cost_cents },
+      ip_address: req.ip,
+    });
+    res.status(200).json({ data: rate });
+  },
+);
+
+const usageLimitSchema = z.object({
+  metric: z.string().min(1).max(100),
+  limit_quantity: z.number().positive(),
+  alert_at_percent: z.number().int().min(1).max(100).optional(),
+});
+
+adminRouter.post(
+  '/organizations/:organizationId/usage-limits',
+  requirePlatformAdmin,
+  validateBody(usageLimitSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof usageLimitSchema>;
+    const org = await queryOne<{ id: string }>(
+      `SELECT id FROM organizations WHERE id = $1 AND deleted_at IS NULL`,
+      [req.params.organizationId],
+    );
+    if (!org) throw notFound('Organization not found');
+    const limit = await setUsageLimit(
+      req.params.organizationId,
+      req.user!.id,
+      body.metric,
+      body.limit_quantity,
+      body.alert_at_percent,
+    );
+    await adminAudit(req, 'admin.usage_limit.set', 'usage_limit', limit.id, {
+      organization_id: req.params.organizationId,
+      metric: body.metric,
+    });
+    res.status(201).json({ data: limit });
+  },
+);
+
+// --- Support center (v0.9.4, admin side) ---
+// No content is seeded: articles are written here, incidents only when
+// a real service problem happens.
+
+const kbArticleSchema = z.object({
+  title: z.string().min(1).max(200),
+  body: z.string().min(1).max(50000),
+  category: z.string().min(1).max(50).optional(),
+  slug: z.string().min(1).max(100).optional(),
+});
+
+adminRouter.post(
+  '/kb-articles',
+  requirePlatformAdmin,
+  validateBody(kbArticleSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof kbArticleSchema>;
+    const article = await createKbArticle(req.user!.id, body);
+    await adminAudit(req, 'admin.kb_article.create', 'kb_article', article.id, {
+      slug: article.slug,
+    });
+    res.status(201).json({ data: article });
+  },
+);
+
+adminRouter.get('/kb-articles', requirePlatformAdmin, async (req: Request, res: Response) => {
+  const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+  res.status(200).json({ data: await listKbArticles(false, category) });
+});
+
+const kbUpdateSchema = z.object({
+  title: z.string().min(1).max(200).optional(),
+  body: z.string().min(1).max(50000).optional(),
+  category: z.string().min(1).max(50).optional(),
+});
+
+adminRouter.patch(
+  '/kb-articles/:id',
+  requirePlatformAdmin,
+  validateBody(kbUpdateSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof kbUpdateSchema>;
+    const article = await updateKbArticle(req.params.id, body);
+    await adminAudit(req, 'admin.kb_article.update', 'kb_article', article.id, {});
+    res.status(200).json({ data: article });
+  },
+);
+
+const kbStatusSchema = z.object({ status: z.enum(['draft', 'published']) });
+
+adminRouter.post(
+  '/kb-articles/:id/status',
+  requirePlatformAdmin,
+  validateBody(kbStatusSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof kbStatusSchema>;
+    const article = await setKbArticleStatus(req.params.id, body.status);
+    await adminAudit(req, 'admin.kb_article.status', 'kb_article', article.id, {
+      status: body.status,
+    });
+    res.status(200).json({ data: article });
+  },
+);
+
+const incidentSchema = z.object({
+  title: z.string().min(1).max(200),
+  description: z.string().min(1).max(10000),
+  severity: z.enum(['minor', 'major', 'critical']).optional(),
+});
+
+adminRouter.post(
+  '/incidents',
+  requirePlatformAdmin,
+  validateBody(incidentSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof incidentSchema>;
+    const incident = await createIncident(req.user!.id, body);
+    await adminAudit(req, 'admin.incident.create', 'service_incident', incident.id, {
+      severity: incident.severity,
+    });
+    res.status(201).json({ data: incident });
+  },
+);
+
+const incidentUpdateSchema = z.object({
+  status: z.enum(['investigating', 'identified', 'monitoring', 'resolved']).optional(),
+  severity: z.enum(['minor', 'major', 'critical']).optional(),
+  title: z.string().min(1).max(200).optional(),
+  description: z.string().min(1).max(10000).optional(),
+});
+
+adminRouter.patch(
+  '/incidents/:id',
+  requirePlatformAdmin,
+  validateBody(incidentUpdateSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof incidentUpdateSchema>;
+    const incident = await updateIncident(req.params.id, body);
+    await adminAudit(req, 'admin.incident.update', 'service_incident', incident.id, {
+      status: incident.status,
+    });
+    res.status(200).json({ data: incident });
+  },
+);
+
+const incidentNoteSchema = z.object({ body: z.string().min(1).max(10000) });
+
+adminRouter.post(
+  '/incidents/:id/updates',
+  requirePlatformAdmin,
+  validateBody(incidentNoteSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof incidentNoteSchema>;
+    const update = await addIncidentUpdate(req.user!.id, req.params.id, body.body);
+    await adminAudit(req, 'admin.incident.update_add', 'service_incident_update', update.id, {
+      incident_id: req.params.id,
+    });
+    res.status(201).json({ data: update });
+  },
+);
+
+adminRouter.get('/feedback', requirePlatformAdmin, async (_req: Request, res: Response) => {
+  res.status(200).json({ data: await listFeedback(null) });
+});
+
+const feedbackStatusSchema = z.object({
+  status: z.enum(['new', 'reviewed', 'planned', 'shipped', 'declined']),
+  admin_note: z.string().max(5000).optional(),
+});
+
+adminRouter.patch(
+  '/feedback/:id',
+  requirePlatformAdmin,
+  validateBody(feedbackStatusSchema),
+  async (req: Request, res: Response) => {
+    const body = req.body as z.infer<typeof feedbackStatusSchema>;
+    const feedback = await setFeedbackStatus(req.params.id, body.status, body.admin_note);
+    await adminAudit(req, 'admin.feedback.status', 'customer_feedback', feedback.id, {
+      status: body.status,
+    });
+    res.status(200).json({ data: feedback });
+  },
+);
 
 adminRouter.get(
   '/audit-logs',

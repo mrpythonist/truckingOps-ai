@@ -2,6 +2,183 @@
 
 All notable changes to TruckingOps AI are documented here. The format is based on Keep a Changelog. Versioning follows semantic versioning: PATCH for bug fixes and small improvements, MINOR for backward-compatible features, MAJOR for breaking architectural or API changes.
 
+## [0.9.5] - 2026-12-06
+
+### Added
+
+- Commercial website completion (`apps/web/src/app/privacy`, `terms`, `service-agreement`, `dpa`, `features`): plain-language Privacy Policy, Terms of Service, Service Agreement (with per-plan response/resolution targets matching the service configs), and Data Processing Addendum (controller/processor roles, sub-processors: none yet — listed here before any customer data flows to one), each dated 6 December 2026 and marked for lawyer review before the first paying customer. Features page lists all twelve agents plus the platform around them, with an explicit "What it is not" section and agent letters only where the docs verify them (E–L). Homepage agent list corrected from eight mislabeled agents (A–H, with Payment Follow-Up, Compliance, and Intelligence given the wrong letters) to all twelve; pricing pointer labels prices as introductory hypotheses; new support section links the knowledge base and status page and states plainly that the first pilot customers have not been onboarded yet. SiteNav gains Features; SiteFooter gains Features, Privacy, Terms, Service agreement, and Data processing. No migration (web/docs only).
+- Docs: `docs/COMMERCIAL_WEBSITE.md`; `docs/PHASE8_CHECKLIST.md` v0.9.5; API documentation unchanged (no new endpoints).
+
+### Verified in this release
+
+- `npm run build` in `apps/web` passes (all five new pages compile, including `/kb/[slug]`).
+
+### Fixed
+
+- **Idempotency replays returned 409 (real middleware bug, found by the full-suite run at close — not by the build)**: the idempotency hash used `req.path`, which is mount-point-relative, so the same `POST /v1/users` hashed as `/users` in the root-mounted routers and as `/` inside the users router. The innermost wrapper stored its hash while the outermost did the replay lookup, so every replay got 409 "already used with a different request". Before Phase 8 no root-mounted router applied idempotency, so the bug was latent; the four Phase 8 routers exposed it. The hash now uses the original URL (without the query string), which is stable across routers. A replay returns the stored 200 response; a different payload under the same key still gets 409 (verified by a probe test and by `tests/platform.test.ts`).
+- **Next.js 15 `params` as a Promise (real build bug, found by `next build`)**: the `/kb/[slug]` page typed `params` as a plain object; Next.js 15 requires `Promise<{ slug: string }>` unwrapped with React's `use()`.
+- **`apiFetch` required a token (real build bug, found by `next build`)**: public pages (KB, status) called it with one argument. The token parameter is now optional and the `Authorization` header is omitted when absent.
+
+### Known limitations
+
+- The four legal pages have not been reviewed by a lawyer. Do not onboard a paying customer on these pages alone.
+- No customer testimonials, case studies, or logos — none exist yet.
+- No live demo environment and no self-serve signup on the marketing site; demo and contact forms store requests for operators to work.
+- No analytics on the site.
+
+### Security review
+
+- No new endpoints and no new data collection: the five pages are static content.
+- The public KB and status pages call the API without a token; they read only published articles and public incidents, never tenant data.
+
+## [0.9.4] - 2026-12-06
+
+### Added
+
+- Customer support center (`services/supportCenterService.ts`, migration 045, `routes/v1/supportCenter.ts`): knowledge base (`kb_articles` — slug, category, draft/published; only published articles are publicly readable, drafts return 404; no articles seeded), customer feedback (`customer_feedback` — feature_request / bug_report / general; tenant creates and lists their own organization's feedback; Platform Admin lists all and sets status new → reviewed → planned → shipped, or declined with an admin note the customer can see), service incidents (`service_incidents` + `service_incident_updates` — investigating → identified → monitoring → resolved, minor/major/critical, `resolved_at` set on resolve and cleared on reopen; no incident seeded, so an empty status page means "no incident recorded", never "all systems operational"). Support-ticket creation accepts an optional `category` from the six shared values (the column was added by migration 042, not re-added here). Web `/kb`, `/kb/[slug]`, `/status`, `/feedback` pages + nav links (SiteNav/SiteFooter link KB and Status; PortalNav links Feedback).
+- Docs: `docs/CUSTOMER_SUPPORT.md`; `docs/PHASE8_CHECKLIST.md` v0.9.4; API documentation §19 (support center endpoints; later sections renumbered).
+
+### Verified in this release
+
+- New tests: `apps/api/tests/supportCenter.test.ts` (5) — all pass: drafts stay private and publishing works, duplicate slugs refused and tenants cannot manage KB, incidents and updates on the public status page (including resolve/reopen), feedback creation, isolation, and admin status flow, and the optional ticket category (accepted, invalid refused, absent stays NULL). `tests/migrations.test.ts` updated (45 migrations, 64 permissions — 045 adds no permissions). Migration 045 applied on dev; down/up round-trip verified on `truckingops_test`.
+
+### Fixed
+
+- **Public routes returned 401 (real routing bug, found by the tests)**: the root-mounted tenant routers apply `requireAuth` to every `/v1/*` path, so the public KB/incident routes inherited auth even though they were registered before their own router's auth middleware. They now live on `publicSupportCenterRouter`, mounted directly on the app next to the OAuth callbacks, with the API rate limit applied.
+- **Test slug collisions (test bug, found by re-running the suite)**: the test database persists across runs and slugs are global, so the KB helper now generates a unique title per run.
+
+### Known limitations
+
+- No KB articles exist yet — operators write them. No seeded content.
+- No incident has been recorded — the status page is empty until a real problem happens.
+- No email notifications for feedback status changes or new incidents (no mail provider is wired; everything is log-mode).
+- No support-ticket SLA notifications (see v0.9.1 limitations).
+
+### Security review
+
+- Public reads return only published articles and public incidents; drafts and tenant feedback are never exposed without auth (tested).
+- Feedback is scoped by organization; another customer sees nothing (tested).
+- Admin management is behind `requirePlatformAdmin`; a tenant gets 403 on every admin endpoint (tested).
+- All content is admin-written or customer-submitted; no customer data is rendered to another tenant.
+
+## [0.9.3] - 2026-12-06
+
+### Added
+
+- Usage and cost management (`services/usageService.ts`, migration 044, `routes/v1/usage.ts`): metering writes to `usage_records`; the load-intake pipeline records one `agent_execution` row per execution via `recordUsageForExecution` (deduped on `agent_execution_id`, best-effort so metering never breaks intake). Six cost rates seeded in `cost_rates` with `unit_cost_cents` NULL — unpriced until a pilot measures real costs; a Platform Admin sets a rate only from a measured cost (`POST /v1/admin/cost-rates`). Summaries report `cost_known: false`, `total_cost_cents: null`, and the unpriced metrics whenever usage exists on an unpriced metric — no cost is ever computed from an invented rate. Gross margin (`GET /v1/usage/margin`, Platform Admin only): revenue is paid billing invoices in the period, cost is usage times measured rates, `margin_known: false` while any used metric is unpriced; tenants get 403. Usage limits (monthly per metric, set by a Platform Admin) are reporting thresholds — the summary flags `approaching_limit` and `limit_exceeded`, and no agent is ever stopped mid-flight. Cost alerts per metric with a cent threshold: each recorded usage re-evaluates the current month's priced cost (`active` → `triggered` at the threshold, acknowledged by a user, re-arms to `active` when the cost falls back below the threshold; an unpriced metric never fires). Web `/usage` page (current-month summary, per-metric cost and limit flags, cost alerts with acknowledge and create) + nav link.
+- Permissions: `usage:view` (Owner + Office/AR Clerk), `usage:manage` (Owner + Platform Admin).
+- Docs: `docs/USAGE_AND_COSTS.md`; `docs/PHASE8_CHECKLIST.md` v0.9.3; API documentation §16 (subscriptions and usage; later sections renumbered).
+
+### Verified in this release
+
+- New tests: `apps/api/tests/usage.test.ts` (10) — all pass: unpriced reporting, priced costing, validation, limit approaching/exceeded, alert trigger and acknowledge, margin 403 for tenants, margin from paid invoices minus measured costs (revenue $199.00, cost $1.00, margin $198.00, 99.5%), margin unknown while unpriced, one deduped usage row per agent execution, tenant/role isolation. `tests/migrations.test.ts` updated (44 migrations, 64 permissions). Migration 044 applied on dev; down/up round-trip verified on `truckingops_test` (including the assertion that all six seeded rates are NULL).
+
+### Fixed
+
+- **Acknowledged cost alerts re-triggered (real design bug, found during implementation)**: evaluation fired on any status other than `triggered`, so the next usage record re-triggered an acknowledged alert. Evaluation now only fires from `active`, and an acknowledged alert re-arms only when the cost falls below the threshold.
+
+### Known limitations
+
+- No measured rates exist (all six seeded NULL). Real rates require a pilot and real provider bills.
+- No `llm_tokens` usage rows are written from agent token counts yet; only `agent_execution` rows are written automatically.
+- No cost forecasting. The summary reports the current month only.
+- No suspension automation: a limit or an alert never suspends a customer. Suspension stays a manual Platform Admin action.
+
+### Security review
+
+- Gross margin is platform-internal: only a Platform Admin can read it (tested — tenant gets 403).
+- Every usage query is scoped by `organization_id`; cross-tenant summaries return zeros (tested).
+- Rates are set only by a Platform Admin, and only from measured costs; a tenant cannot price their own usage.
+- The metering hook is best-effort with a logged error: a metering failure cannot break load intake or lose a load.
+
+## [0.9.2] - 2026-12-06
+
+### Added
+
+- Subscription and billing (`services/billingService.ts`, `services/stripeAdapter.ts`, migration 043, `routes/v1/billing.ts`): pricing plans seeded with the four hypothesis tiers from PRICING_MODEL.md (Starter $199/100 loads, Growth $499/300, Professional $999/750, Enterprise custom; overage rate starts NULL — set only after the pilot measures cost per load). Subscription management (create as 14-day trial with mock provider ids; plan change closes the old subscription and opens a new one; cancel at period end or immediately; one live subscription per organization). Stripe integration is mock-only: `STRIPE_MODE` is a mock-only config enum, any other value fails startup; deterministic `cus_mock_`/`sub_mock_`/`ch_mock_` ids; no network call is ever made; real keys are Aqib-only. Recurring billing (30-day periods; one billing invoice per subscription + period, duplicate refused 409). Usage-based billing (loads above the allowance counted from the loads table; charged only when a rate is set, otherwise reported with `overage_unpriced: true` and never charged at an invented rate). Onboarding charges (the subscription's `onboarding_fee_cents`, charged once and only when set by a Platform Admin; NULL means not yet priced). Invoice generation (`BILL-0001`… per organization; subscription + overage + onboarding lines; due date period end + 14 days; Enterprise refused until a price is set). Payment failure handling (failed mock payment → invoice `failed`, subscription `past_due`, dunning attempts + 1, retry in 3 days; after 3 attempts the subscription stays past due and suspension is a manual admin action). Billing history (`GET /v1/billing/invoices` and `/:id` with lines and payment attempts). Web `/billing` page (plans, subscription with cancel actions, billing history) + nav link.
+- Permissions: `billing:view` (Owner + Office/AR Clerk), `billing:manage` (Owner only).
+- Docs: `docs/SUBSCRIPTION_BILLING.md`; `docs/PHASE8_CHECKLIST.md` v0.9.2; API documentation §16 (subscriptions and usage).
+
+### Verified in this release
+
+- New tests: `apps/api/tests/billing.test.ts` (12) — all pass: plan listing, trial creation, plan change, cancel at period end and immediately, invoice generation and duplicate refusal, overage counted and unpriced reporting, onboarding fee charged once, payment success and failure with dunning, tenant isolation. `tests/migrations.test.ts` updated (43 migrations, 62 permissions). Migration 043 applied on dev; down/up round-trip verified on `truckingops_test`.
+
+### Fixed
+
+- **DATE columns serialize as timestamps (real bug, found by the tests)**: billing dates are now normalized to `YYYY-MM-DD` in the service, the same fix Phase 7 made for compliance dates.
+- **Pricing-plan audit passed a plan key as `subject_id` (real bug, found by the tests)**: `audit_logs.subject_id` is UUID — the key now travels in audit details instead.
+- **Two pre-existing typecheck errors (Phase 7 files, found by the typecheck)**: `z.enum()` needs tuple types, so `SUBJECT_TYPES` (coordinationService.ts) and `REPORT_KINDS` (intelligenceService.ts) changed from `Type[]` annotations to `as const`.
+- **Duplicate `id` key in the onboarding checklist return** (found during the v0.9.2 work; fixed in onboardingService.ts).
+
+### Known limitations
+
+- No live Stripe; no automatic recurring billing run; no dunning emails; no invoice voiding or credit notes; no tax handling.
+- The overage rate is NULL until a pilot measures cost per load; overage above the allowance is reported, not charged, until then.
+
+### Security review
+
+- Billing is tenant-scoped: a customer sees only their own plans, subscription, and invoices (tested).
+- Plan prices and overage rates are set only by a Platform Admin; a tenant cannot change what they are charged.
+- The mock adapter makes no network calls and holds no real credentials; a non-mock `STRIPE_MODE` fails startup rather than silently running live.
+- A failed payment never auto-suspends: suspension is a manual admin action after review.
+
+## [0.9.1] - 2026-12-06
+
+### Added
+
+- Service management (`services/serviceManagementService.ts`, migration 042, `routes/v1/serviceManagement.ts`): managed service configuration (one `service_configs` row per organization, created on first read with plan-derived defaults: Starter/Growth shared 24h/72h and 8h/48h, Professional priority 4h/24h, Enterprise dedicated 1h/8h; tenant reads, Platform Admin changes). Customer-specific workflow settings (supervision queue, SLA hours, escalation contact, notes per customer). Human supervision queue (`supervision_assignments` with one open assignment per subject — a second create returns the existing row; status machine pending → assigned → in_progress → resolved, resolved terminal; assignments go to Platform Admins only). Internal operations assignments (admin create/assign/move endpoints; queue overview with open counts by queue and status). Escalation management (assignments route a subject to a named operator; the escalation contact email lives on the config; breach visibility in the queue overview). Service-level tracking (`sla_events` response + resolution targets from the config's hours; evaluation marks met inside the target, breached past it — `breached_at` is the target when nothing was recorded). Customer support history (`GET /v1/service/support-history`: the organization's tickets with message counts; tickets gained a `category` column for onboarding/integration/billing/incident/feedback). Web `/service` page (config, assignments, SLA events, support history) + nav link.
+- Permissions: `service:view` (Owner + Office/AR Clerk), `service:manage` (Platform Admin).
+- Docs: `docs/SERVICE_MANAGEMENT.md`; `docs/PHASE8_CHECKLIST.md` v0.9.1.
+
+### Verified in this release
+
+- New tests: `apps/api/tests/serviceManagement.test.ts` (8) — all pass: config defaults per plan, tenant read / admin change, assignment dedupe and status machine, Platform-Admin-only assignment, SLA evaluation (met/breached), queue overview, support history, tenant isolation. `tests/migrations.test.ts` updated (42 migrations, 60 permissions). Migration 042 applied on dev; down/up round-trip verified on `truckingops_test`.
+
+### Fixed
+
+- **A promoted owner's token loses tenant permissions (real design issue, found by the tests)**: a Platform Admin holds `service:manage`, not `service:view` — admin and tenant test users now live in separate organizations.
+- **Cross-org admin creates were rejected (real design issue, found by the tests)**: the tenant-context middleware rejects a body `organization_id` differing from the caller's session, so cross-org admin creates take the organization in the URL path, not the body (established pattern).
+
+### Known limitations
+
+- No automatic assignment creation from agents; no round-robin; no SLA notifications; no scheduled SLA evaluation.
+- SLA evaluation runs only when a Platform Admin triggers it.
+
+### Security review
+
+- Assignments go only to Platform Admins; a tenant cannot assign work to themselves or anyone else (tested).
+- Every service query is scoped by `organization_id`; cross-tenant configs, assignments, and events return nothing (tested).
+- The `category` column on support tickets is a fixed CHECK list; no free-text category can be injected.
+
+## [0.9.0] - 2026-12-06
+
+### Added
+
+- Customer onboarding (`services/onboardingService.ts`, migration 041, `routes/v1/onboarding.ts`): nine-step checklist (registration, organization setup, fleet setup, user invitations, integration onboarding, agent configuration, approval-policy setup, initial data sync, readiness review) created on first read; each step completes only against live data (organization profile with legal name + MC/DOT; at least one truck, trailer, or driver; at least one accepted invitation or second user; at least one connected integration; at least one `organization_agents` row; at least one `approval_policies` row; at least one completed email sync or succeeded accounting sync). Skippable steps (user invitations, integration onboarding, initial data sync) take a note. `readiness_review` completes only when every other step is complete or skipped, and only it closes the checklist and flips `organizations.onboarding_status` to `complete`. User invitations (64-hex token stored as SHA-256 hash, 7-day expiry, one pending invitation per email, Platform Admin cannot be invited; unauthenticated accept creates the user with email verified; invitation email log-mode only, never sent). Web `/onboarding` page (checklist with Complete/Skip, invitation form, one-time token) + nav link.
+- Permissions: `onboarding:view` (Owner, Dispatcher, Office/AR Clerk, Safety), `onboarding:manage` (Owner only).
+- Docs: `docs/CUSTOMER_ONBOARDING.md`; `docs/PHASE8_CHECKLIST.md` v0.9.0; API documentation §17 (customer onboarding).
+
+### Verified in this release
+
+- New tests: `apps/api/tests/onboarding.test.ts` (11) — all pass: checklist creation and step completion against live data, skip rules, readiness review gating, invitation create/accept/revoke, duplicate and expired handling, tenant isolation. `tests/migrations.test.ts` updated (41 migrations, 58 permissions). Migration 041 applied on dev; down/up round-trip verified on `truckingops_test`.
+
+### Fixed
+
+- **Fixed MC number collided with the unique constraint across runs (test bug, found by the tests)**: MC numbers are now random per test.
+- **Login helper read the wrong token field (test bug, found by the tests)**: the route returns `body.tokens.access_token`, not `body.access_token`.
+
+### Known limitations
+
+- No invitation email is actually sent (log-mode only); no automated onboarding emails; no self-serve signup flow on the marketing site.
+- Onboarding completes against live data, but a real customer onboarding has not happened yet — the first pilot is still Aqib-only work.
+
+### Security review
+
+- Invitation tokens are 64-hex random values stored only as SHA-256 hashes; the token is shown once at creation and never again.
+- Invitations expire after 7 days and are single-use; accepting an expired or revoked invitation fails.
+- A Platform Admin cannot be invited into a customer organization through this flow.
+- Every checklist step is validated against live data server-side; a client cannot mark a step complete by assertion.
+
 ## [0.8.4] - 2026-12-05
 
 ### Added

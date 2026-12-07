@@ -35,6 +35,11 @@ import { loadsRouter } from './routes/v1/loads';
 import { workflowsRouter } from './routes/v1/workflows';
 import { organizationsRouter } from './routes/v1/organizations';
 import { supportRouter } from './routes/v1/support';
+import { billingRouter } from './routes/v1/billing';
+import { publicSupportCenterRouter, supportCenterRouter } from './routes/v1/supportCenter';
+import { usageRouter } from './routes/v1/usage';
+import { onboardingRouter } from './routes/v1/onboarding';
+import { serviceManagementRouter } from './routes/v1/serviceManagement';
 import { usersRouter } from './routes/v1/users';
 import { logger } from './logger';
 
@@ -60,11 +65,21 @@ export function createApp(): Express {
   app.get('/v1/accounting/quickbooks/callback', qboCallbackHandler);
   app.get('/v1/tracking/motive/callback', motiveCallbackHandler);
 
+  // Public support center (KB + status page) is unauthenticated for
+  // the same reason: it cannot live inside the /v1 router. It still
+  // gets the API rate limit.
+  app.use('/v1', apiRateLimit, publicSupportCenterRouter);
+
   const v1 = express.Router();
   v1.use(apiRateLimit);
   v1.use('/auth', authRouter);
   v1.use('/contact-requests', contactRouter);
   v1.use('/organizations', organizationsRouter);
+  v1.use('/onboarding', onboardingRouter);
+  v1.use(serviceManagementRouter);
+  v1.use(billingRouter);
+  v1.use(usageRouter);
+  v1.use(supportCenterRouter);
   v1.use('/users', usersRouter);
   v1.use('/dashboard', dashboardRouter);
   v1.use('/documents', documentsRouter);

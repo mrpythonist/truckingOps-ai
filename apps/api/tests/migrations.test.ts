@@ -7,7 +7,7 @@ describe('migrations and seed data', () => {
     await closeTestResources();
   });
 
-  it('all forty migrations are applied', async () => {
+  it('all forty-five migrations are applied', async () => {
     const rows = await query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version`,
     );
@@ -52,6 +52,11 @@ describe('migrations and seed data', () => {
       '038',
       '039',
       '040',
+      '041',
+      '042',
+      '043',
+      '044',
+      '045',
     ]);
   });
 
@@ -145,6 +150,23 @@ describe('migrations and seed data', () => {
       'driver_communication_preferences',
       'driver_messages',
       'message_templates',
+      'onboarding_checklists',
+      'onboarding_checklist_items',
+      'user_invitations',
+      'service_configs',
+      'supervision_assignments',
+      'sla_events',
+      'pricing_plans',
+      'billing_invoices',
+      'billing_invoice_lines',
+      'billing_payments',
+      'cost_rates',
+      'usage_limits',
+      'cost_alerts',
+      'kb_articles',
+      'customer_feedback',
+      'service_incidents',
+      'service_incident_updates',
     ];
     const rows = await query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`,
@@ -177,7 +199,12 @@ describe('migrations and seed data', () => {
     // Migration 038 (v0.8.2) adds intelligence:view + intelligence:generate.
     // Migration 039 (v0.8.3) adds assistant:ask.
     // Migration 040 (v0.8.4) adds coordination:view + coordination:manage.
-    expect(perms.length).toBe(56);
+    // Migration 041 (v0.9.0) adds onboarding:view + onboarding:manage.
+    // Migration 042 (v0.9.1) adds service:view + service:manage.
+    // Migration 043 (v0.9.2) adds billing:view + billing:manage.
+    // Migration 044 (v0.9.3) adds usage:view + usage:manage.
+    // Migration 045 (v0.9.4) adds no permissions (admin-only management).
+    expect(perms.length).toBe(64);
     const agents = await query<{ key: string }>(`SELECT key FROM agents`);
     expect(agents.length).toBe(8);
     const workflows = await query<{ key: string }>(`SELECT key FROM workflows`);

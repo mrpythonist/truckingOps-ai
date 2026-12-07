@@ -49,6 +49,9 @@ const ticketSchema = z.object({
   subject: z.string().min(1).max(200),
   body: z.string().min(1).max(10000),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
+  category: z
+    .enum(['general', 'onboarding', 'integration', 'billing', 'incident', 'feedback'])
+    .optional(),
 });
 
 supportRouter.post(
@@ -57,9 +60,15 @@ supportRouter.post(
   async (req: Request, res: Response) => {
     const body = req.body as z.infer<typeof ticketSchema>;
     const ticket = await queryOne<Record<string, unknown>>(
-      `INSERT INTO support_tickets (organization_id, created_by, subject, priority)
-       VALUES ($1, $2, $3, $4) RETURNING *`,
-      [req.user!.organization_id, req.user!.id, body.subject, body.priority ?? 'medium'],
+      `INSERT INTO support_tickets (organization_id, created_by, subject, priority, category)
+       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [
+        req.user!.organization_id,
+        req.user!.id,
+        body.subject,
+        body.priority ?? 'medium',
+        body.category ?? null,
+      ],
     );
     await query(
       `INSERT INTO support_ticket_messages (ticket_id, author_id, author_type, body)

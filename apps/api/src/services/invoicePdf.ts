@@ -88,8 +88,7 @@ export function invoicePdfLines(input: InvoicePdfInput): PdfLine[] {
   lines.push({ text: '' });
   lines.push({ text: 'Description', bold: true });
   for (const item of input.lineItems) {
-    for (const l of wrapText(`${item.description} (${item.category})`, 70))
-      lines.push({ text: l });
+    for (const l of wrapText(`${item.description} (${item.category})`, 70)) lines.push({ text: l });
     lines.push({
       text: money(item.amountCents, input.currency),
       align: 'right',
@@ -105,15 +104,16 @@ export function invoicePdfLines(input: InvoicePdfInput): PdfLine[] {
     text: `Accessorials: ${money(input.accessorialCents, input.currency)}`,
     align: 'right',
   });
-  lines.push({ text: `Total due: ${money(input.totalCents, input.currency)}`, bold: true, align: 'right' });
+  lines.push({
+    text: `Total due: ${money(input.totalCents, input.currency)}`,
+    bold: true,
+    align: 'right',
+  });
   lines.push({ text: '' });
   if (input.paymentInstructions)
-    for (const l of wrapText(`Payment: ${input.paymentInstructions}`, 95))
-      lines.push({ text: l });
-  if (input.notes)
-    for (const l of wrapText(input.notes, 95)) lines.push({ text: l });
-  if (input.footerText)
-    for (const l of wrapText(input.footerText, 95)) lines.push({ text: l });
+    for (const l of wrapText(`Payment: ${input.paymentInstructions}`, 95)) lines.push({ text: l });
+  if (input.notes) for (const l of wrapText(input.notes, 95)) lines.push({ text: l });
+  if (input.footerText) for (const l of wrapText(input.footerText, 95)) lines.push({ text: l });
   return lines;
 }
 
@@ -133,9 +133,7 @@ export function buildInvoicePdf(input: InvoicePdfInput): { pdf: Buffer; pages: n
   const fontBoldObj = fontRegularObj + 1;
   const firstContentObj = fontBoldObj + 1;
 
-  objects.push(
-    Buffer.from(`1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n`, 'utf8'),
-  );
+  objects.push(Buffer.from(`1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n`, 'utf8'));
   const kids = pages.map((_, i) => `${firstPageObj + i} 0 R`).join(' ');
   objects.push(
     Buffer.from(
@@ -173,7 +171,8 @@ export function buildInvoicePdf(input: InvoicePdfInput): { pdf: Buffer; pages: n
       // Right-aligned lines are placed by estimating Helvetica width at
       // ~0.55em per character; exact metrics do not matter for a
       // printable invoice, and pdftotext still reads the text in order.
-      const x = line.align === 'right' ? PAGE_WIDTH - MARGIN - line.text.length * size * 0.5 : MARGIN;
+      const x =
+        line.align === 'right' ? PAGE_WIDTH - MARGIN - line.text.length * size * 0.5 : MARGIN;
       parts.push(
         `BT ${font} ${size} Tf ${x.toFixed(1)} ${y} Td (${escapePdfText(line.text)}) Tj ET`,
       );

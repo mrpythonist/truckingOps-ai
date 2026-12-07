@@ -96,8 +96,16 @@ export function idempotency(req: Request, res: Response, next: NextFunction): vo
     next();
     return;
   }
+  // req.path is mount-point-relative: the same logical request hashes
+  // differently in each router that applies this middleware (for
+  // POST /v1/users, the root-mounted routers see `/users` while the
+  // users router itself sees `/`). The innermost wrapper stores its
+  // hash while the outermost does the replay lookup, so a replay never
+  // matched and always got 409. The original URL is stable across
+  // routers, so the hash uses it (without the query string).
+  const fullPath = req.originalUrl.split('?')[0];
   const requestHash = createHash('sha256')
-    .update(JSON.stringify({ method: req.method, path: req.path, body: req.body ?? null }))
+    .update(JSON.stringify({ method: req.method, path: fullPath, body: req.body ?? null }))
     .digest('hex');
   void (async () => {
     try {

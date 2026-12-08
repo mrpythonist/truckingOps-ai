@@ -82,7 +82,7 @@ Used by the test suite and for local development without a mailbox.
   is a restricted scope requiring Google verification, plus an annual CASA
   security assessment if restricted-scope data is stored or transmitted
   server-side. This has not been started. Gmail must not be promised to a
-  customer before it is resolved. (Known risk 1 in PROJECT_STATUS.md.)
+  customer before it is resolved.
 - **No live mailbox has ever been synced.** The Gmail and Outlook clients
   have been exercised against a local stub token server (tests) and the
   mock provider only.

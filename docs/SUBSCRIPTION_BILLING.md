@@ -10,7 +10,7 @@ every charge is recorded locally only.
 
 ## Pricing plans
 
-The four tiers from `PRICING_MODEL.md`, seeded by migration 043.
+The four tiers defined in the pricing seed, seeded by migration 043.
 Every price is a **hypothesis** to validate with customers — the table
 stores the hypothesis, it does not claim market rates:
 
@@ -22,8 +22,7 @@ stores the hypothesis, it does not claim market rates:
 | Enterprise | Custom | Custom | Custom |
 
 `overage_cents_per_load` starts NULL on every plan: the overage rate
-is set only after the pilot measures cost per load (PRICING_MODEL.md
-§3). A Platform Admin sets it later
+is set only after the pilot measures cost per load. A Platform Admin sets it later
 (`PATCH /v1/admin/pricing-plans/:key`).
 
 ## Subscriptions

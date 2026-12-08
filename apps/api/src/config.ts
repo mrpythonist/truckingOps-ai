@@ -45,8 +45,9 @@ const configSchema = z.object({
   // account is connected. Base/token URLs are overridable so tests can
   // point the adapter at a local stub server. The API base defaults to
   // the Intuit sandbox; production needs QBO_API_BASE_URL set to the
-  // production endpoint and a production app review (unverified — see
-  // docs/TECHNICAL_RESEARCH.md).
+  // production endpoint and a production app review (unverified —
+  // confirm on the Intuit developer portal before promising a launch
+  // date).
   QBO_CLIENT_ID: z.string().optional(),
   QBO_CLIENT_SECRET: z.string().optional(),
   QBO_REDIRECT_URI: z.string().default('http://localhost:3001/v1/accounting/quickbooks/callback'),

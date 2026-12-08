@@ -5,8 +5,7 @@ import { ApiError } from '../errors';
 /**
  * QuickBooks Online adapter (v0.6.4).
  *
- * Talks to the Intuit OAuth 2.0 + Accounting APIs. The research behind
- * this adapter (docs/TECHNICAL_RESEARCH.md §1): the Intuit OAuth 2.0
+ * Talks to the Intuit OAuth 2.0 + Accounting APIs. The Intuit OAuth 2.0
  * guide was read live 2026-12-04 — authorization-code flow, scope
  * `com.intuit.quickbooks.accounting`, access token 60 minutes + rotating
  * refresh token, realmID identifies the company, sandbox vs production

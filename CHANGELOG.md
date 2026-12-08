@@ -2,6 +2,18 @@
 
 All notable changes to TruckingOps AI are documented here. The format is based on Keep a Changelog. Versioning follows semantic versioning: PATCH for bug fixes and small improvements, MINOR for backward-compatible features, MAJOR for breaking architectural or API changes.
 
+## [Unreleased]
+
+### Changed
+
+- Repository cleanup for open-source contributors: removed 32 internal build-tracking and planning documents (project status, roadmap, product requirements, research notes, pricing model, agent specifications, and the 12 phase checklists), moved the seven engineering guides from the repository root into `docs/`, and rewrote the README as a project README. Deleted files are backed up in the project workspace and remain in earlier git history.
+- Added MIT license, CONTRIBUTING.md, Code of Conduct, and bug-report, feature-request, and pull-request templates.
+
+### Fixed
+
+- DATE columns returned one day early in timezones east of UTC: pg parses DATE values as local-midnight dates, and the date formatters converted them with `toISOString()` (UTC), shifting the day back. Date formatters in the compliance, dispatch, invoice, invoice generation, accounting, intelligence, and billing services now format from local date parts, so the calendar date round-trips in any timezone.
+- TOTP window-flip flakes in tests: the MFA login helpers in `approvals.test.ts` and `commercial.test.ts` and the MFA enable step in `usage.test.ts` now retry once with a fresh code, matching the existing `loginWithMfaOnce` helper.
+
 ## [2.0.0] - 2026-12-08
 
 ### Added

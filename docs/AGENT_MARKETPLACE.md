@@ -6,8 +6,7 @@ a customer: deliberately, one version at a time, never silently.
 
 ## Concepts
 
-- **Template.** Wraps one catalog agent (see `AGENT_SPECIFICATIONS.md`
-  §3) with a name, description, and default configuration. The eight
+- **Template.** Wraps one catalog agent with a name, description, and default configuration. The eight
   catalog agents are seeded as standard templates, each with a released
   v1.0.0 that mirrors the agent as shipped.
 - **Version.** An explicit release of a template: `draft` →

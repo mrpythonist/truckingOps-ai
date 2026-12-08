@@ -10,7 +10,7 @@ import { audit } from '../../services/auditService';
 
 /**
  * Agent management (v0.3.2). The agent catalog (tools and approval gates)
- * is design content from AGENT_SPECIFICATIONS.md §3, served as data; the
+ * is the catalog defined in this service, served as data; the
  * per-organization state (enabled, config, pinned version) lives in
  * organization_agents (migration 013). Usage and health figures are real
  * aggregates from agent_executions: a tenant with no runs sees zeros and

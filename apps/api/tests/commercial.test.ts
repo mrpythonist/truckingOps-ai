@@ -19,13 +19,25 @@ async function makePlatformAdmin(org: TestOrg): Promise<string> {
     `UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'Platform Admin' AND organization_id IS NULL) WHERE id = $1`,
     [org.user_id],
   );
-  const login = await request(app)
+  // TOTP codes flip every 30s; a code generated on the boundary can expire
+  // before the server checks it. Retry the login once with a fresh code,
+  // the same window-flip tolerance as loginWithMfaOnce in helpers.ts.
+  let login = await request(app)
     .post('/v1/auth/login')
     .send({
       email: org.email,
       password: org.password,
       totp_code: authenticator.generate(setup.body.secret as string),
     });
+  if (login.status !== 200) {
+    login = await request(app)
+      .post('/v1/auth/login')
+      .send({
+        email: org.email,
+        password: org.password,
+        totp_code: authenticator.generate(setup.body.secret as string),
+      });
+  }
   expect(login.status).toBe(200);
   return login.body.tokens.access_token as string;
 }

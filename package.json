@@ -7,7 +7,7 @@
     "node": ">=24",
     "npm": ">=10"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "name": "truckingops-ai",
   "prettier": {
     "printWidth": 100,

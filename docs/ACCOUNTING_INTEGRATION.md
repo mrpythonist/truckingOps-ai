@@ -11,8 +11,7 @@ and duplicate prevention.
   `com.intuit.quickbooks.accounting`) plus the Accounting API
   (customer query/create, invoice create/get, minor version 75).
   Base, token, and authorization URLs are env-overridable so tests
-  point the adapter at a local stub server. The research behind the
-  adapter (docs/TECHNICAL_RESEARCH.md §1): the Intuit OAuth 2.0 guide
+  point the adapter at a local stub server. The Intuit OAuth 2.0 guide
   was read live 2026-12-04. **Not verified:** whether Intuit requires
   a production-app review or listing step, its timeline, or its fees.
   Confirm on the Intuit developer portal before promising a launch

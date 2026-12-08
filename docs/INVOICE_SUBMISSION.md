@@ -75,8 +75,7 @@ external reference recorded.
 
 ## What is NOT built
 
-- No live email sending (`EMAIL_MODE=log` only; SMTP is not wired —
-  see `docs/TECHNICAL_RESEARCH.md` / Phase 1 notes).
+- No live email sending (`EMAIL_MODE=log` only; SMTP is not wired).
 - No factoring API: factoring is a recorded manual channel, never a
   silent substitution for broker submission.
 - No pull-back of QuickBooks payment status (see

@@ -1,176 +1,125 @@
 # TruckingOps AI
 
-**Your AI-powered trucking operations workforce. Automate repetitive back-office operations without replacing your existing TMS.**
+Agentic operations for US trucking carriers with 10 to 50 trucks. The platform takes the repetitive back-office work, load intake, document collection, invoicing, payment follow-up, dispatch coordination, and turns it into draft work that a human reviews and approves. It never approves a financial, dispatch, or contractual action on its own.
 
-TruckingOps AI is an Agentic-as-a-Service (GaaS) platform for US-based trucking carriers. It connects to the systems a carrier already uses, email, accounting, telematics, and delegates repetitive operational work to specialized AI agents that execute real workflows, with human approval at every sensitive step.
-
-This is not a generic chatbot, not a simple AI wrapper, and not a conventional SaaS dashboard. The product is completed operational work: a load intake that becomes a draft load, a document packet that becomes a draft invoice, an overdue invoice that becomes a prepared follow-up. Every operation is traceable, every sensitive action is approved by a human, and the platform never invents missing information, shipment status, document contents, payment status, or business records.
+The first product is load-to-invoice automation: a broker email arrives, the rate confirmation is parsed, a draft load is created, documents are collected and matched, an invoice draft is prepared, and payment is tracked. Every step is traceable, and every sensitive step waits for a human.
 
 ## Status
 
-**Phase 1 COMPLETE (built and verified locally, not yet pushed). Version 0.2.5, dated 2026-12-04.**
+**Version 2.0.0. Built and verified locally. Not yet in production.**
 
-Phase 1 (v0.2.0–v0.2.5) is built and verified on this machine: the monorepo exists, all 10 migrations run on real PostgreSQL 16, authentication with MFA and RBAC works, tenant isolation is enforced and tested, the API, web dashboard, and agent-service skeleton run, and CI is configured. 27 API tests, 3 shared-package tests, and 3 agent-service tests pass. Nothing is pushed to GitHub yet: the push gate holds, and Aqib reviews and approves the push himself.
-
-Phase 0 remains PARTIAL: v0.1.1 Customer Discovery and v0.1.2 Problem Validation are blocked on customer interviews (0 conducted — an Aqib-only step). On 2026-12-04 Aqib explicitly accepted the unvalidated-problem risk and authorized Phase 1 to proceed anyway; the validation debt stays open and is to be closed by real interviews or a paid pilot, never by invented data. No integration is live and no deployment exists. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the full current state and [ROADMAP.md](ROADMAP.md) for what comes next.
+The full platform is implemented: API 534/534 tests, agent service 150/150 tests, shared package 3/3 tests, 59 migrations that apply cleanly from scratch. What is not done is the business side: no pilot customer, no paying customers, no measured unit economics, and no live integrations. Email is log-only, billing uses a mock Stripe adapter, and no live Gmail, QuickBooks, Samsara, or Motive account is connected. The production launch gate is NO-GO until those are resolved. See [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md) for the current state.
 
 ## Who this is for
 
-The first customer is a US carrier operating approximately 10 to 50 trucks. The primary persona is the **back-office / operations manager** at such a carrier, in practice often the owner plus one dispatcher and one accounts-receivable / billing clerk. This is the person who owns the billing queue, chases missing PODs, approves invoice drafts, and checks the aging report weekly. Success for them is simple: same-day invoicing after the POD lands, zero invoice rejections for missing or mismatched documents, and accounts-receivable days visible per load.
+Carriers with roughly 10 to 50 trucks, where the back office is an operations manager plus a dispatcher and a billing clerk. The platform is sold into the back office, not to dispatch alone and not to owner-operators with a handful of trucks.
 
-Owner-operators with 1 to 5 trucks are a secondary, land-and-expand persona, not the Phase 0 buyer. Pure dispatchers own trucks and drivers, not invoicing. The product is sold into the back office: dispatch, admin/invoicing, and safety/compliance as distinct roles with distinct permissions.
+## How it works
 
-## First product: Load-to-Invoice Automation
+Eight agents do the work, each with a defined job and an approval gate:
 
-The first production-ready product automates the workflow from receiving a broker's load confirmation to preparing an invoice. The workflow:
+| Agent | Job |
+| --- | --- |
+| A. Load Intake | Classify broker email, extract rate confirmation fields, create a draft load |
+| B. Document Management | Collect, classify, and match BOL/POD documents to loads |
+| C. Invoice Automation | Verify rates, check readiness, generate invoice drafts |
+| D. Tracking and Dispatch | Track loads, coordinate dispatch, keep brokers and drivers informed |
+| E. Payment Follow-up | Chase overdue invoices and record payments |
+| F. Compliance Monitoring | Flag compliance issues (flag-only, it never certifies compliance) |
+| G. Operations Intelligence | Answer operational questions from real data |
+| H. Coordination | Route work between agents and keep executions traceable |
 
-1. Receive a load confirmation through connected email.
-2. Extract information from email content and attachments.
-3. Parse the rate confirmation document.
-4. Extract structured load information.
-5. Validate required fields.
-6. Detect duplicate loads.
-7. Match relevant customer, broker, driver, and equipment records.
-8. Create a draft load record.
-9. Request human approval.
-10. Monitor load status using available authorized data.
-11. Collect BOL and POD documents.
-12. Match documents to the correct load.
-13. Identify missing information and discrepancies.
-14. Prepare invoice drafts.
-15. Compare invoice values against approved rate confirmations.
-16. Request human approval.
-17. Submit invoices through supported integrations.
-18. Track submission and payment status where supported.
-19. Generate operational reports.
+Extraction is deterministic and rules-based. No LLM call is made for load intake, document extraction, or invoice generation, so there is no per-document model cost. The platform never invents missing information, shipment status, document contents, payment status, or business records. When data is missing, the draft says so.
 
-When information is unavailable or uncertain, the platform creates an exception and requests human review. It never fills gaps with guesses.
+## Tech stack
 
-## Business model
-
-Three stages, built in order. Stage 1 only is in scope for the first release.
-
-- **Stage 1: Managed Agent Service.** Managed AI-powered operational workflows, configured per customer, supervised execution, approval for sensitive actions, measured time savings.
-- **Stage 2: Agentic Operations Platform.** Standardized agent deployment, configurable workflows, multiple integrations, customer-level agent controls, automated onboarding and monitoring.
-- **Stage 3: Intelligent Trucking Operations Infrastructure.** Expanded agent capabilities, more TMS providers, advanced orchestration, operational intelligence, gradually increasing autonomy within customer-approved permissions.
-
-Pricing hypotheses for Stage 1 (experimental, not guaranteed market rates): Starter $199/month, Growth $499/month, Professional $999/month, Enterprise custom. Onboarding fees, usage-based pricing, and managed human-supervision services are supported in the model. See [ROADMAP.md](ROADMAP.md) and [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md).
-
-## The agents
-
-Eight specialized agents, each with defined responsibilities, tools, and approval gates. Full specifications are in [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md).
-
-| Agent                      | Job                                                                                                                                                                                     |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A. Load Intake             | Monitor email, identify load messages, parse rate confirmations, validate, detect duplicates, create draft loads                                                                        |
-| B. Document Management     | Process rate confirmations, BOLs, PODs, invoices; extract structured data; match to loads; detect discrepancies                                                                         |
-| C. Load Tracking           | Retrieve authorized tracking data, monitor pickup/delivery, detect delays, flag missing check-ins                                                                                       |
-| D. Broker Communication    | Monitor broker communications, retrieve load information, prepare responses, send only approved communications                                                                          |
-| E. Invoice Automation      | Identify completed loads, verify documentation, match invoices to approved rate confirmations, prepare draft invoices                                                                   |
-| F. Payment Follow-up       | Monitor invoice status, identify overdue invoices, prepare follow-ups, escalate disputes, produce AR reports                                                                            |
-| G. Compliance Monitoring   | Monitor document expiry, flag incomplete records, prepare audit packages. Flag only: never certify compliance, never declare HOS compliance, never clear a driver or truck for dispatch |
-| H. Operations Intelligence | Daily operational summaries, completed-load analysis, outstanding invoices, missing PODs, delayed shipments, unresolved exceptions                                                      |
-
-## Technical stack
-
-| Layer          | Choice                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------ |
-| Frontend       | Next.js, React, TypeScript, Tailwind CSS                                                   |
-| Main backend   | Node.js, TypeScript, REST APIs                                                             |
-| AI and agents  | Python, LangGraph, structured LLM outputs, tool calling, human-in-the-loop                 |
-| Data           | PostgreSQL, pgvector where semantically relevant, Redis, BullMQ                            |
-| Storage        | AWS S3-compatible object storage                                                           |
-| Infrastructure | Docker, AWS deployment architecture                                                        |
-| Monitoring     | Sentry, OpenTelemetry, structured logs, agent execution tracing, cost and usage monitoring |
-
-Architecture: a modular monolith first. No unnecessary microservices. See [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md).
-
-## Integrations
-
-Self-serve first, in this order: Gmail API, Microsoft Graph / Outlook, document upload and processing, webhooks. Then QuickBooks Online, Samsara, Motive. McLeod, DAT, and Truckstop are partnership or contract gated and are deferred to Phase 2 and later; Phase 1 must not depend on them. See [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) for access requirements, including the Gmail restricted-scope verification and annual CASA security assessment trap.
+- **Web:** Next.js, React, TypeScript, Tailwind CSS
+- **API:** Node.js, TypeScript, Express, PostgreSQL, Redis with BullMQ
+- **Agents:** Python, FastAPI, LangGraph
+- **Storage:** Local disk or S3-compatible object storage
+- **Infra:** Docker and Docker Compose files, AWS-oriented deployment docs
 
 ## Repository layout
 
 ```
-truckingops-ai/
-  apps/
-    web/                 # Next.js frontend (dashboard, login)
-    api/                 # Node.js / TypeScript REST API
-    agents/              # Python LangGraph agent service (skeleton; graphs in Phase 2)
-  packages/
-    shared/              # Shared types, validation schemas, constants
-  infra/
-    docker/              # Docker Compose for local dev, Dockerfiles
-    terraform/           # AWS infrastructure (planned, Phase 7)
-  db/
-    migrations/          # PostgreSQL migrations 001-010 (all applied)
-  docs/                  # Working docs and checklists
-  .github/workflows/     # CI and deploy workflows (prepared; web UI adds them)
-  tests/
-    fixtures/            # Synthetic test documents, clearly marked as test data
+apps/api        Node.js/TypeScript REST API
+apps/web        Next.js customer portal and dashboard
+apps/agents     Python FastAPI/LangGraph agent service
+packages/shared Shared TypeScript types and helpers
+db/migrations   PostgreSQL migrations 001-059 (up and down)
+docs/           Product and engineering documentation
+infra/docker    Dockerfiles and Docker Compose
+tests/fixtures  Synthetic fixtures for extraction and document tests
 ```
 
-## Local setup
+## Quickstart
 
-Prerequisites: Node 24, Python 3.12, PostgreSQL 16, Redis 7. On this VM PostgreSQL and Redis are installed natively (Docker is not installed; see `docs/DEV_SERVICES.md`).
+Prerequisites: Node.js 24+, Python 3.12+, PostgreSQL 16, Redis 7. Docker Compose is an alternative for the services.
 
 ```bash
+git clone https://github.com/mrpythonist/truckingOps-ai.git
+cd truckingOps-ai
 cp .env.example .env   # fill in local values; never commit .env
 npm install
-npm run db:migrate --workspace=@truckingops/api
-npm run db:seed --workspace=@truckingops/api
-npm run dev --workspace=@truckingops/api    # API on :3001
-npm run dev --workspace=@truckingops/web    # web app on :3000
+
+# Database
+npm run db:migrate
+npm run db:seed
+
+# API (http://localhost:3001)
+npm run dev
+
+# Web (http://localhost:3000)
+npm run dev:web
+
+# Agent service
+cd apps/agents
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --reload
 ```
 
-Run the tests: `npm run test --workspace=@truckingops/api` (66 tests, real PostgreSQL + Redis) and `npm run test --workspace=@truckingops/shared`. Agent service: `cd apps/agents && python -m pytest -q`. Full detail in [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md).
+Docker Compose files are in `infra/docker/`. They are written but have not been verified with a local `docker build` in this environment.
+
+## Configuration
+
+Copy `.env.example` to `.env`. The important switches:
+
+- `STORAGE_BACKEND`: `local` (default) or `s3` for S3-compatible storage.
+- `MALWARE_SCANNER`: `none` (default), `clamav`, or `stub` (test-only). With no scanner configured, uploads stay quarantined and are never processed. Documents are never falsely marked clean.
+- `EMAIL_MODE`: `log` (default). No mail provider is wired, so email is log-only.
+- Billing uses a mock Stripe adapter. No live charge is ever made. Real Stripe keys are required before any real billing.
+- Gmail, Outlook, QuickBooks, Samsara, and Motive credentials are all optional. With none configured, the connect and sync paths refuse honestly instead of pretending to work.
 
 ## Documentation
 
-| Document                                                     | Contents                                                                                                                          |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| [README.md](README.md)                                       | Vision, persona, MVP scope, stack (this file)                                                                                     |
-| [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md)           | Modular architecture, service boundaries, agent orchestration                                                                     |
-| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)                     | Multi-tenant PostgreSQL schema (migrations 001–010 applied)                                                                       |
-| [API_DOCUMENTATION.md](API_DOCUMENTATION.md)                 | REST API contract. Implemented in Phase 1: auth, organizations, users, dashboard, admin (see CHANGELOG). The rest remain PLANNED. |
-| [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md)           | Agents A-H: responsibilities, schemas, tools, approval gates                                                                      |
-| [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md)                 | Per-integration access, OAuth, webhooks, limits                                                                                   |
-| [SECURITY.md](SECURITY.md)                                   | Security model, prompt-injection defences, approval controls                                                                      |
-| [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md)                 | Local dev setup (verified steps), conventions, testing expectations                                                               |
-| [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md)                   | Planned AWS deployment architecture                                                                                               |
-| [TESTING_GUIDE.md](TESTING_GUIDE.md)                         | Unit, integration, agent, and end-to-end test plan                                                                                |
-| [CHANGELOG.md](CHANGELOG.md)                                 | Version history                                                                                                                   |
-| [ROADMAP.md](ROADMAP.md)                                     | Phases 0–11, acceptance criteria, out of scope for v1                                                                             |
-| [PROJECT_STATUS.md](PROJECT_STATUS.md)                       | Current state, verified vs not verified, risks, next version                                                                      |
-| [RESEARCH.md](RESEARCH.md)                                   | Phase 0 research summary with sources and open questions                                                                          |
-| [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md)           | Product requirements document (v0.1.3)                                                                                            |
-| [PRICING_MODEL.md](PRICING_MODEL.md)                         | Pricing hypotheses, validation plan (v0.1.3)                                                                                      |
-| [docs/PHASE0_CHECKLIST.md](docs/PHASE0_CHECKLIST.md)         | The Phase 0 items, with evidence pointers and status                                                                              |
-| [docs/CUSTOMER_DISCOVERY.md](docs/CUSTOMER_DISCOVERY.md)     | Customer discovery, interview guide, validation report template (v0.1.1, PARTIAL)                                                 |
-| [docs/PROBLEM_VALIDATION.md](docs/PROBLEM_VALIDATION.md)     | Problem validation, workflow ranking, success criteria (v0.1.2, PARTIAL)                                                          |
-| [docs/TECHNICAL_RESEARCH.md](docs/TECHNICAL_RESEARCH.md)     | Technical research, live API verification, evaluations, ADRs (v0.1.4)                                                             |
-| [docs/DEV_SERVICES.md](docs/DEV_SERVICES.md)                 | PostgreSQL and Redis provisioning on this VM (v0.2.1)                                                                             |
-| [docs/PERMISSION_MATRIX.md](docs/PERMISSION_MATRIX.md)       | Role-permission matrix (v0.2.3/v0.2.4)                                                                                            |
-| [docs/BACKUP_AND_RETENTION.md](docs/BACKUP_AND_RETENTION.md) | Backups and data retention (v0.2.1)                                                                                               |
-| [docs/SECRETS_MANAGEMENT.md](docs/SECRETS_MANAGEMENT.md)     | Secrets rules and rotation (v0.2.5)                                                                                               |
-| [docs/RECOVERY.md](docs/RECOVERY.md)                         | Recovery procedures (v0.2.5)                                                                                                      |
-| [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md)         | Coding standards, linting, formatting (v0.2.0)                                                                                    |
-| [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md)                 | Branching, PRs, push gate (v0.2.0)                                                                                                |
-| [docs/PHASE1_CHECKLIST.md](docs/PHASE1_CHECKLIST.md)         | The Phase 1 items, with evidence pointers and status                                                                              |
+- [docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md) — local setup, scripts, and conventions
+- [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) — API reference
+- [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) — schema and migrations
+- [docs/PROJECT_ARCHITECTURE.md](docs/PROJECT_ARCHITECTURE.md) — architecture and module map
+- [docs/INTEGRATION_GUIDE.md](docs/INTEGRATION_GUIDE.md) — Gmail, QuickBooks, Samsara, Motive
+- [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) — deployment and operations
+- [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md) — how tests are organized
+- [docs/OPERATIONAL_RUNBOOKS.md](docs/OPERATIONAL_RUNBOOKS.md) — runbooks for on-call work
+- [docs/SECURITY.md](docs/SECURITY.md) — security model and audit notes
 
-## How to read this repository
+## Tests
 
-Start with this README, then [PROJECT_STATUS.md](PROJECT_STATUS.md) and [ROADMAP.md](ROADMAP.md). Architecture and agent decisions live in [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) and [AGENT_SPECIFICATIONS.md](AGENT_SPECIFICATIONS.md). Nothing in the `docs/` folder should be read as implemented functionality beyond what [CHANGELOG.md](CHANGELOG.md) and [PROJECT_STATUS.md](PROJECT_STATUS.md) record as implemented and verified. Any document that describes a feature as working without that evidence is wrong; report it.
+```bash
+npm run test:api   # API suite (vitest)
+npm test           # all workspaces
+```
 
-## Product principles
+Current results on a local run: API 534/534, agents 150/150 (pytest), shared 3/3. Every database change ships with a migration, and migrations are round-trip tested down and up. Test data is synthetic and clearly marked as such.
 
-1. Deliver completed operational work, not access to AI.
-2. Every agent solves a real operational problem.
-3. Every workflow is measurable.
-4. Every external action is authorized.
-5. Every important decision is traceable.
-6. Every customer retains control over their business operations.
+## Contributing
 
-## Contributing and status
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it covers setup, the branch and PR workflow, test requirements, and what not to fake. By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-This repository is in Phase 1 (complete, built and verified locally, not yet pushed). The GitHub repository `mrpythonist/truckingOps-ai` holds Phase 0 v0.1.0–v0.1.4 at head `2d993367` (Phase 0 remainder pushed 2026-12-04, 10 files). Phase 1 (v0.2.0–v0.2.5) is built locally and waiting for Aqib's push approval under the push gate. Follow the execution protocol in the project brief: read the README, PROJECT_STATUS.md, ROADMAP.md, and CHANGELOG.md at the start of every working session, inspect git status, and continue from the actual project state.
+## Security
+
+See [SECURITY.md](SECURITY.md) for the security model, the self-audit record, and how to report a vulnerability. Do not open a public issue for a security problem.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

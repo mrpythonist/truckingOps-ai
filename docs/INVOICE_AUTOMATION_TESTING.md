@@ -62,8 +62,7 @@ for the measured policy scenario.
 Known limitation: the policy table carries no
 requester-must-differ-from-decider rule, so self-approval (the
 requester deciding their own submission) is still allowed. That is
-a product decision, not an engineering shortcut — see
-PROJECT_STATUS.md risks.
+a product decision, not an engineering shortcut.
 
 ## Measurement
 

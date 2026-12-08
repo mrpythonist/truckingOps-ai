@@ -51,8 +51,7 @@ records that a human did it, with who and when. A step can be marked
 
 The TMS steps start with the partnership agreement and a sponsoring
 design-partner customer: no McLeod/DAT/Truckstop work starts before
-those exist. See `docs/TMS_RESEARCH.md` for what each partnership
-would need.
+those exist.
 
 ## API
 

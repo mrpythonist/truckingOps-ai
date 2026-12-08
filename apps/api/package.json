@@ -37,7 +37,7 @@
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "main": "./dist/index.js",
   "name": "@truckingops/api",
   "private": true,

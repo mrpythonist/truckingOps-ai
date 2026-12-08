@@ -180,7 +180,7 @@ are real limitations carried forward, not hidden.
 
 ## 9. Agent tool permissions — Verified
 
-- Each agent has a declared tool allowlist (AGENT_SPECIFICATIONS.md);
+- Each agent has a declared tool allowlist;
   sensitive tools require a recorded human approval checked in the
   backend, not in agent reasoning. The Python agents enforce a
   per-run cost budget (`apps/agents/models.py` `check_budget`) and

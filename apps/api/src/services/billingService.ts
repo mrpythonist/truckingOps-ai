@@ -1,7 +1,7 @@
 /**
  * Subscription and Billing (v0.9.2).
  *
- * Plans are the four tiers from PRICING_MODEL.md — every price is a
+ * Plans are the four tiers defined in the pricing seed — every price is a
  * HYPOTHESIS to validate with customers, stored as such, never quoted
  * as a market rate. The billing provider is the mock Stripe adapter:
  * no live charge is ever made; real Stripe keys are Aqib-only.
@@ -122,7 +122,15 @@ export interface BillingPaymentRow {
  * timestamps; billing clients expect plain YYYY-MM-DD dates. */
 function toDateString(value: unknown): string | null {
   if (value === null || value === undefined) return null;
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) {
+    // pg parses DATE columns as local-midnight Dates; toISOString() is UTC
+    // and shifts the day back in timezones east of UTC. Format from local
+    // parts so the calendar date round-trips in any timezone.
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
   return String(value).slice(0, 10);
 }
 

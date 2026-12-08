@@ -121,7 +121,13 @@ const INVOICE_COLUMNS = `id, organization_id, load_id, rate_confirmation_id, bro
 function toDateString(value: Date | string | null): string | null {
   if (!value) return null;
   if (typeof value === 'string') return value.slice(0, 10);
-  return value.toISOString().slice(0, 10);
+  // pg parses DATE columns as local-midnight Dates; toISOString() is UTC
+  // and shifts the day back in timezones east of UTC. Format from local
+  // parts so the calendar date round-trips in any timezone.
+  const y = value.getFullYear();
+  const m = String(value.getMonth() + 1).padStart(2, '0');
+  const d = String(value.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 function toIso(value: Date | string | null): string | null {

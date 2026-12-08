@@ -18,8 +18,8 @@ import {
 } from '../../services/billingService';
 
 /**
- * Subscription and billing (v0.9.2): pricing plans (hypotheses from
- * PRICING_MODEL.md), subscription management, mock-Stripe billing
+ * Subscription and billing (v0.9.2): pricing plans (prices are
+ * hypotheses, stored as such), subscription management, mock-Stripe billing
  * invoices, payment recording, cancellation, and billing history.
  * No live provider is ever called — see services/stripeAdapter.ts.
  */

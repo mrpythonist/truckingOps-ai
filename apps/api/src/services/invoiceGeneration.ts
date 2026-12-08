@@ -43,7 +43,15 @@ export const BUILT_IN_TEMPLATE = {
 
 function toDateString(value: unknown): string | null {
   if (value == null) return null;
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) {
+    // pg parses DATE columns as local-midnight Dates; toISOString() is UTC
+    // and shifts the day back in timezones east of UTC. Format from local
+    // parts so the calendar date round-trips in any timezone.
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
   return String(value).slice(0, 10);
 }
 

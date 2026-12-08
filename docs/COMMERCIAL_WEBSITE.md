@@ -24,7 +24,7 @@ nothing claimed that is not built.
 
 - **No fake customers or testimonials.** The homepage and features page say plainly that the product is in development and the first pilot customers have not been onboarded yet.
 - **No invented results.** No usage statistics, no claimed savings, no uptime figure. The status page says an empty incident list means "no incident recorded", never "all systems operational".
-- **Prices are hypotheses.** Every price is labeled introductory and confirmed during onboarding, matching PRICING_MODEL.md.
+- **Prices are hypotheses.** Every price is labeled introductory and confirmed during onboarding, matching the pricing seed.
 - **Agent letters only where verified.** The docs verify letters E–L (Invoice Automation through Operations Assistant). Load Intake, Document Management, Driver Communication, and Agent Coordination carry no letter on the site — the docs assign them none. The homepage previously listed eight agents A–H with wrong letters for F–H (Payment Follow-Up is Agent I, Compliance is Agent J, Intelligence is Agent K) and omitted four agents; v0.9.5 corrects the list to all twelve.
 - **Legal pages are the platform's own, not legal advice.** Each carries a "last updated" date and a note that it will be reviewed by a lawyer before the first paying customer is onboarded. Lawyer review is an Aqib-only blocker (see below).
 

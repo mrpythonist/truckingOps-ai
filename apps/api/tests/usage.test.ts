@@ -19,10 +19,18 @@ async function makePlatformAdmin(org: TestOrg): Promise<string> {
     .post('/v1/auth/mfa/setup')
     .set('Authorization', `Bearer ${org.access_token}`);
   expect(setup.status).toBe(200);
-  const enable = await request(app)
+  // One retry: a TOTP code generated near a window boundary can be rejected
+  // (same window-flip flake as the login retry below).
+  let enable = await request(app)
     .post('/v1/auth/mfa/enable')
     .set('Authorization', `Bearer ${org.access_token}`)
     .send({ code: authenticator.generate(setup.body.secret as string) });
+  if (enable.status !== 200) {
+    enable = await request(app)
+      .post('/v1/auth/mfa/enable')
+      .set('Authorization', `Bearer ${org.access_token}`)
+      .send({ code: authenticator.generate(setup.body.secret as string) });
+  }
   expect(enable.status).toBe(200);
   await query(
     `UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'Platform Admin' AND organization_id IS NULL) WHERE id = $1`,

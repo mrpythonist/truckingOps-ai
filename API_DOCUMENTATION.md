@@ -443,3 +443,23 @@ Tenants can register outbound webhook endpoints to receive events (`load.approve
 | `/support-tickets` | POST, GET | Any authenticated tenant user: create/list tickets for your own organization. |
 | `/support-tickets/:id` | GET | Own organization only (cross-tenant 404). |
 | `/support-tickets/:id/reply` | POST | Reply as `customer`; an in-progress ticket moves back to `open`. |
+
+## 23. Commercial launch (implemented v1.0.0–v1.0.5)
+
+All endpoints are Platform Admin only (`requirePlatformAdmin`). Every write is audited; every report is computed from real records and reports `insufficient_data` / `null` measured flags instead of inventing a figure. No new permissions (admin management is `requirePlatformAdmin`).
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/admin/commercial/launch-readiness` | GET | The 9 GO conditions with per-condition status and the computed verdict (GO only when every condition is `met` or `waived`). Currently NO-GO. |
+| `/admin/commercial/launch-conditions/:key/decision` | POST | Record a condition as `met`, `waived`, `blocked`, or `open`, with a note and evidence. A waiver without a note is rejected (400). Audited. |
+| `/admin/commercial/prospects` | GET, POST | List (filter by `stage`, paginated) and create prospects. No prospects are seeded. |
+| `/admin/commercial/prospects/:id` | GET | One prospect. |
+| `/admin/commercial/prospects/:id/stage` | PATCH | Change stage (identified → contacted → demoed → pilot_offered → pilot_signed → onboarded, plus declined/lost). Audited with from/to. |
+| `/admin/commercial/prospects/:id/interactions` | GET, POST | List and record contacts (email, call, demo, meeting, note). |
+| `/admin/commercial/pipeline` | GET | Stage counts, exited counts, and snapshot conversion rates (null until prospects reach the from-stage); the rate definition is in the response. |
+| `/admin/commercial/organizations/:organizationId/pilot-measurements` | POST | Record a baseline or actual pilot measurement with a named source (`customer_statement` or `measured`). The organisation is a URL parameter because `tenantContext` rejects a body `organization_id` that differs from the admin's session organisation. |
+| `/admin/commercial/pilot-measurements` | GET | List measurements, filter by `organization_id`, `metric_key`, `kind`. |
+| `/admin/commercial/customer-health/:organizationId` | GET | Executions by status, workflow success rate, pending approvals, onboarding state, open issues, new feedback, time saved (computed from recorded supervision figures, never estimated), processing accuracy. Unmeasured metrics are `null` with `*_measured: false`. |
+| `/admin/commercial/unit-economics` | GET | `?period_start=&period_end=` (YYYY-MM-DD, required). Paying customers, MRR, revenue from paid invoices, cost from usage × measured rates, gross margin, cost per load, per-organisation margins, and `insufficient_data` naming every missing input. Cost is `null` while any used metric has a NULL rate. |
+| `/admin/commercial/pricing-decisions` | GET, POST | List and record pricing decisions (plan, old/new monthly price, evidence — required). A decision does not change a plan price; that happens only through `PATCH /v1/admin/pricing-plans/:key`. |
+| `/admin/commercial/retention` | GET | `?period_start=&period_end=` (YYYY-MM-DD, required). Subscriptions by status, retention rate ((start − churned) / start), churned count, feedback by status, and expansion signals from usage approaching or past its limits. Retention is `null` until customers existed at the period start. |

@@ -2,6 +2,120 @@
 
 All notable changes to TruckingOps AI are documented here. The format is based on Keep a Changelog. Versioning follows semantic versioning: PATCH for bug fixes and small improvements, MINOR for backward-compatible features, MAJOR for breaking architectural or API changes.
 
+## [1.0.5] - 2026-12-07
+
+### Added
+
+- Retention and expansion signals (`GET /v1/admin/commercial/retention`, Platform Admin only): subscriptions by status, retention rate computed as (customers at period start minus churned in period) / customers at period start, churned count, feedback by status, and expansion signals from real usage records (metrics approaching or past their limits). Retention is `null` with `retention_measured: false` until customers existed at the period start; there is no satisfaction score until feedback exists.
+- Retention and expansion playbook (`docs/RETENTION_AND_EXPANSION.md`): what each signal means, how onboarding time and intervention cost are measured from real checklists and usage, and the rule that no organisation is moved to a higher tier or charged overage by a report.
+
+### Known limitations
+
+- No customers exist, so retention, churn, and expansion are all empty states. The report is the mechanism, not a result.
+
+### Security review
+
+- No new endpoints beyond the admin-only report; no new data collection. The report reads subscriptions, feedback, and usage records only.
+
+## [1.0.4] - 2026-12-07
+
+### Added
+
+- Ideal customer profile (`docs/IDEAL_CUSTOMER_PROFILE.md`): 10–50 truck US carriers, back-office / operations manager buyer, the three pains from Phase 0 research, who is not the customer, and the five qualification items — all marked hypothesis until interviews confirm them.
+- Customer acquisition system (`docs/CUSTOMER_ACQUISITION.md`): pipeline stages, the outbound process, three draft email sequences (Aqib sends them himself from his own mailbox; nothing sends automatically), LinkedIn outreach rules, a draft referral strategy, the demo process (real documents when shared, clearly-labelled synthetic fixtures when not), and the follow-up process. Pipeline and conversion tracking reuse the prospect database from v1.0.1 (`GET /v1/admin/commercial/pipeline`).
+
+### Known limitations
+
+- No case studies exist — blocked on a pilot customer plus written permission. No automated sending, no CRM integration, no lead scoring.
+
+### Security review
+
+- No new code. The sequences contain no customer data and claim no customers, results, or prices that do not exist.
+
+## [1.0.3] - 2026-12-07
+
+### Added
+
+- Unit-economics report (`GET /v1/admin/commercial/unit-economics`, Platform Admin only): paying customers, MRR, revenue collected from paid invoices, cost from usage records times measured rates, gross margin, cost per load, and per-organisation margins (reusing `computeMargin`). Cost is `null` and `cost_known: false` while any used metric has a NULL rate; the report lists every missing input in `insufficient_data` instead of reporting a zero as a measurement.
+- Pricing decisions (`POST /v1/admin/commercial/pricing-decisions`, `GET /v1/admin/commercial/pricing-decisions`, Platform Admin only): a decision record with the plan, old and new monthly price, and the evidence it is based on. A decision does not itself change a plan price — the price changes only through the existing `PATCH /v1/admin/pricing-plans/:key` — so the decision and the change are two separate audited steps. Evidence is required.
+- Unit-economics document (`docs/UNIT_ECONOMICS.md`): what the report computes, from which real records, the cost rule from `PRICING_MODEL.md` §5 (no tier is claimed profitable until the pilot measures costs), and what each `insufficient_data` entry means.
+- Migration 051 `pricing_decisions` (+ down), round-trip verified on the test database.
+
+### Verified in this release
+
+- Unit-economics tests: an empty period reports `insufficient_data` (`no_paid_invoices`, `no_loads_in_period`); a seeded subscription + paid invoice + unpriced usage reports `cost_known: false`, `gross_margin_cents: null`, and the unpriced metric; pricing decisions require evidence and a known plan.
+
+### Known limitations
+
+- No paying customers, no paid invoices, no measured cost rates — the report is all empty states. Support costs and customer acquisition costs are not yet metered; the report says so rather than estimating them.
+
+### Security review
+
+- No new permissions; all endpoints are Platform Admin only. Pricing decisions are audited with the deciding admin.
+
+## [1.0.2] - 2026-12-07
+
+### Added
+
+- Customer health (`GET /v1/admin/commercial/customer-health/:organizationId`, Platform Admin only): agent executions by status, workflow success rate (completed / finished, `null` until executions finish), pending approvals, onboarding checklist state, open support issues, new feedback, time saved per load, and processing accuracy. Time saved is computed from recorded supervision figures (baseline minus actual) or a directly recorded `time_saved_minutes_per_load` figure — never estimated; every unmeasured metric reports `null` with a `*_measured: false` flag.
+- Customer success playbook (`docs/CUSTOMER_SUCCESS.md`): review cadence, issue resolution (resolved when the customer says so), onboarding improvement from real checklists, and the testimonial rule (written permission, customer's own words, exact wording approved before publishing).
+
+### Verified in this release
+
+- Customer-health tests: a fresh organisation reports zeros and `null` measured flags; after a baseline (45 min/load) and an actual (20 min/load) the report shows 25 minutes saved; unknown organisation is 404; tenant users get 403.
+
+### Known limitations
+
+- No customers exist, so every health report is an empty state. Processing accuracy is unmeasured until pilot measurements record it.
+
+### Security review
+
+- No new permissions; the endpoint is Platform Admin only and reads existing tables.
+
+## [1.0.1] - 2026-12-07
+
+### Added
+
+- Prospect database (`POST/GET /v1/admin/commercial/prospects`, `GET /v1/admin/commercial/prospects/:id`, `PATCH /v1/admin/commercial/prospects/:id/stage`, Platform Admin only): company, contact, role, fleet size (stated, estimated, or unknown), stage (identified → contacted → demoed → pilot_offered → pilot_signed → onboarded, plus declined/lost), source, and notes. No prospects are seeded; no scraping, no purchased lists.
+- Prospect interactions (`POST/GET /v1/admin/commercial/prospects/:id/interactions`): every contact recorded (email, call, demo, meeting, note) with a summary and outcome.
+- Pipeline summary (`GET /v1/admin/commercial/pipeline`): stage counts, exited counts, and snapshot conversion rates (prospects currently in B or later / currently in A or later), with rates `null` until prospects reach the from-stage. The definition is returned in the response.
+- Pilot measurements (`POST /v1/admin/commercial/organizations/:organizationId/pilot-measurements`, `GET /v1/admin/commercial/pilot-measurements`): baseline and actual figures with a named source (`customer_statement` or `measured`). The organisation is a URL parameter, not a body field — `tenantContext` rejects a body `organization_id` that differs from the admin's own session organisation, and a Platform Admin records measurements for customer organisations.
+- First paid pilot playbook (`docs/FIRST_PAID_PILOT.md`): the nine steps in order, the pricing rule (price from interview data, not from the hypothesis tiers), the mock-billing warning (a pilot customer pays by an arrangement outside the platform until live Stripe keys exist), the six baseline metrics, and what makes a pilot a success.
+- Migrations 049 `prospects` + `prospect_interactions` and 050 `pilot_measurements` (+ down files), round-trips verified on the test database.
+
+### Verified in this release
+
+- Prospect tests: tenant 403, email validation, create/list/stage/interaction flow with audit readback, pipeline math recomputed from the prospects table; measurement tests: baseline then actual, unknown organisation 404, invalid metric key 400.
+
+### Known limitations
+
+- No carrier has been identified, contacted, demoed, or signed. Identifying, contacting, demoing, and signing are Aqib-only. The pilot cannot start until the launch verdict is GO.
+
+### Security review
+
+- No new permissions; all endpoints are Platform Admin only. Prospect records hold business contact details entered by an admin; a prospect is deleted on request. Stage changes and interactions are audited.
+
+## [1.0.0] - 2026-12-07
+
+### Added
+
+- Launch-readiness gate (`GET /v1/admin/commercial/launch-readiness`, Platform Admin only): the 9 GO conditions from `docs/PRODUCTION_READINESS.md` stored as `launch_conditions` rows (migration 048, seeded all `open`), with a computed verdict — GO only when every condition is `met` or `waived`. Current verdict: NO-GO.
+- Launch-condition decisions (`POST /v1/admin/commercial/launch-conditions/:key/decision`, Platform Admin only): record a condition as `met`, `waived`, `blocked`, or back to `open`, with a note and evidence. A waiver without a reason is rejected. Every decision is audited with who decided, when, and why.
+- Commercial launch document (`docs/COMMERCIAL_LAUNCH.md`): the positioning hypothesis, the 9 conditions and what satisfies each, the state of every v1.0.0 launch item, what activation means per surface, and security notes.
+- New commercial router (`apps/api/src/routes/v1/commercial.ts`) and service (`apps/api/src/services/commercialService.ts`), mounted at `/v1/admin/commercial`.
+
+### Verified in this release
+
+- Launch-readiness tests: tenant 403, unauthenticated 401, nine conditions all open with verdict NO-GO, decision validation (waiver without note 400, unknown key 404, bad status 400), decision audit readback, verdict still NO-GO after one condition met.
+
+### Known limitations
+
+- The launch is NOT GO: all 9 conditions are open and Aqib-only (production host, managed database, domain + TLS, secret store, alerting provider, pilot customer, lawyer review, Gmail CASA, QuickBooks production review). Publishing the production website and actual pricing are blocked on the host/domain and on interview + pilot evidence.
+
+### Security review
+
+- No new permissions; all endpoints are Platform Admin only. Decisions are audited; waivers require a recorded reason so an open condition cannot be hidden behind a label.
+
 ## [0.9.9] - 2026-12-07
 
 ### Added

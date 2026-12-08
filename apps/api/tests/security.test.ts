@@ -186,8 +186,8 @@ describe('security audit (v0.9.6)', () => {
     const res = await request(app).get('/health');
     expect(res.status).toBe(200);
     expect(res.body.version).toBe(PLATFORM_VERSION);
-    expect(res.body.version).toBe('0.9.9');
-    expect(res.body.migrations_applied).toBe(47);
+    expect(res.body.version).toBe('1.0.5');
+    expect(res.body.migrations_applied).toBe(51);
     expect(res.body.dependencies.postgres).toBe('ok');
     expect(res.body.dependencies.redis).toBe('ok');
     expect(res.body.queue).toMatchObject({ waiting: expect.any(Number) });

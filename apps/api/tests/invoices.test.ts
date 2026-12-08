@@ -5,7 +5,7 @@ import {
   app,
   closeTestResources,
   decideInvoiceApproval,
-  loginWithMfa,
+  loginWithMfaOnce,
   registerOrg,
   seedMatchedDoc,
   uniqueEmail,
@@ -221,7 +221,7 @@ describe('invoice management', () => {
       .set('Authorization', `Bearer ${org.access_token}`)
       .send({});
     expect(submitted.status).toBe(200);
-    const mfaToken = await loginWithMfa(org.access_token, org.email, org.password);
+    const mfaToken = await loginWithMfaOnce(org.access_token, org.email, org.password);
     const decided = await decideInvoiceApproval(mfaToken, id, 'approved');
     expect(decided.status).toBe(200);
     const afterApprove = await request(app)
@@ -270,7 +270,7 @@ describe('invoice management', () => {
       .post(`/v1/invoices/${id}/submit-for-approval`)
       .set('Authorization', `Bearer ${org.access_token}`)
       .send({});
-    const mfaToken = await loginWithMfa(org.access_token, org.email, org.password);
+    const mfaToken = await loginWithMfaOnce(org.access_token, org.email, org.password);
     const decided = await decideInvoiceApproval(mfaToken, id, 'approved');
     expect(decided.status).toBe(200);
     const approved = await request(app)

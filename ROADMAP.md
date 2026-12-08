@@ -337,7 +337,7 @@ provide customer support.
 
 **COMPLETE 2026-12-06 (built and verified locally, NOT pushed — push gate).** v0.9.0 Customer Onboarding (nine-step checklist completing only against live data; hashed 7-day invitations; readiness review closes the checklist); v0.9.1 Service Management (plan-derived service configs, supervision queue with one open assignment per subject, SLA events with response + resolution targets, support history); v0.9.2 Subscription and Billing (four hypothesis pricing tiers, mock-only Stripe adapter, 14-day trials, 30-day periods, invoices with subscription + overage + onboarding lines, mock payment failure handling with dunning); v0.9.3 Usage and Cost Management (metering from `usage_records` with one row per agent execution, six cost rates seeded NULL — no cost ever invented, platform-internal gross margin, usage limits as reporting thresholds, cost alerts that re-arm); v0.9.4 Customer Support (knowledge base with draft/published, customer feedback with visible status, public status page with real incidents only, ticket categories); v0.9.5 Commercial Website Completion (privacy, terms, service agreement, DPA, features page with all twelve agents and verified letters E–L, corrected homepage agent list, no fake customers or testimonials). Migrations 041–045 on real PostgreSQL 16 (down/up round-trips verified on `truckingops_test`). New tests: onboarding 11/11, service management 8/8, billing 12/12, usage 10/10, support center 5/5. Exit criteria met locally. Evidence: CHANGELOG [0.9.0]–[0.9.5], docs/PHASE8_CHECKLIST.md, PROJECT_STATUS.md. Phase 8 FULLY PUSHED 2026-12-07 (head `cee41ccd`); Phase 9 started the same day on Aqib's instruction.
 
-## Phase 9: Security, Reliability & Production Launch (v0.9.6–v0.9.9) — COMPLETE 2026-12-07 (built and verified locally, NOT pushed — push gate)
+## Phase 9: Security, Reliability & Production Launch (v0.9.6–v0.9.9) — COMPLETE 2026-12-07, FULLY PUSHED 2026-12-07 (head `69293cad`, verified via the GitHub API)
 
 - **v0.9.6 Security Audit — COMPLETE 2026-12-07 (built and verified locally, NOT pushed — push gate).** Authentication, authorization, tenant
   isolation, OAuth token protection, file storage, API security, webhook
@@ -345,41 +345,27 @@ provide customer support.
   data exposure reviewed against the running code (`docs/SECURITY_AUDIT.md`); no critical vulnerabilities found; five gaps fixed (failed-login lockout, refresh-token reuse detection, JWT algorithm pinning, log redaction, stale health version), each with tests. Migration 046 on real PostgreSQL 16 (down/up round-trip verified). New tests: security 8/8.
 - **v0.9.7 Reliability Engineering — COMPLETE 2026-12-07 (built and verified locally, NOT pushed — push gate).** Retry strategies (`fetchWithRetry` on all 9 provider call sites), dead-letter queues (migration 047 + admin endpoints), workflow recovery (stale-execution sweep, hourly job + admin endpoint), idempotent actions (middleware added to 11 routers), timeouts, external API rate-limit handling (429 + Retry-After), backup verification (script run, restore matches source), disaster recovery procedures, health monitoring (`/health` + `health-check.sh`, verified live). Migration 047 on real PostgreSQL 16 (down/up round-trip verified). New tests: reliability 7/7.
 - **v0.9.8 Quality Assurance — COMPLETE 2026-12-07 (built and verified locally, NOT pushed — push gate).** Coverage run with `@vitest/coverage-v8` (per-file numbers in `docs/QUALITY_ASSURANCE.md`); end-to-end journey test (register → fleet → delivered load → document upload + classify → invoice draft → approval → manual submission → dashboard + audit trail, no mocks); permission matrix for the Phase 8 surfaces; prompt-injection payment scenario (SECURITY.md §9 — four new detector patterns, after the scenario was found to sail through and create a draft); load test (100 requests, concurrency 10, 0 errors, /health p95 101 ms, /v1/loads p95 288 ms); regression re-run (API suite 474 tests, agent suite 150/150); failure-recovery testing (DLQ, stale recovery, backup restore, workflow retry). Gaps found and fixed: 7 regressions from the v0.9.7 `fetchWithRetry` change (stub failure switches now count-based); a leftover live server stealing the DLQ test's job; audit events silently lost for non-UUID subjects (`audit()` now stores NULL + `subject_ref`); racy stale-recovery count assertions. New tests: e2e 1/1, permissions 2/2, extraction +2, loadIntakePipeline injection test, reliability +2 audit assertions. Production acceptance testing BLOCKED (no pilot customers, 0 interviews).
-- **v0.9.9 Production Deployment — COMPLETE 2026-12-07 (built and verified locally, NOT pushed — push gate).** Production infrastructure target documented (no host — Aqib-only); production database procedure (no managed Postgres — Aqib-only); secret management doc (inventory, rotation, leak response); domain/SSL (none — Aqib-only); CI/CD (deploy workflow rewritten: full verification + Docker image builds + approval gate, stops before any deploy step; workflows prepared-locally); monitoring (health + health-check verified, no alerting provider wired — SENTRY_DSN is config-only); backup re-verified (restore matches source); rollback drill 047+046 verified; operational runbooks; production readiness review with an honest NO-GO verdict and 9 GO conditions. Real gap found and fixed: both Dockerfiles never built the shared package, so image builds would fail on a clean checkout (not verified by a local docker build — no Docker on this VM; CI builds the images). Phase 9 is now complete (v0.9.6–v0.9.9). Next: Phase 10 Commercial Launch (v1.0.0–v1.0.5) — do NOT start until Aqib approves the Phase 9 push.
+- **v0.9.9 Production Deployment — COMPLETE 2026-12-07 (FULLY PUSHED 2026-12-07, head `69293cad`).** Production infrastructure target documented (no host — Aqib-only); production database procedure (no managed Postgres — Aqib-only); secret management doc (inventory, rotation, leak response); domain/SSL (none — Aqib-only); CI/CD (deploy workflow rewritten: full verification + Docker image builds + approval gate, stops before any deploy step; workflows prepared-locally); monitoring (health + health-check verified, no alerting provider wired — SENTRY_DSN is config-only); backup re-verified (restore matches source); rollback drill 047+046 verified; operational runbooks; production readiness review with an honest NO-GO verdict and 9 GO conditions. Real gap found and fixed: both Dockerfiles never built the shared package, so image builds would fail on a clean checkout (not verified by a local docker build — no Docker on this VM; CI builds the images). Phase 9 is now complete (v0.9.6–v0.9.9) and FULLY PUSHED 2026-12-07 (head `69293cad`). Phase 10 is now complete as tooling (see below).
 
 Acceptance criteria: the complete commercial product passes its security,
 reliability, operational, and customer acceptance requirements. The Gmail
 CASA assessment and QuickBooks Online production review (if required) are
 complete before the pilot is called production.
 
-## Phase 10: Commercial Launch & Revenue Generation (v1.0.0–v1.0.5) — NOT STARTED
+## Phase 10: Commercial Launch & Revenue Generation (v1.0.0–v1.0.5) — COMPLETE 2026-12-07 as launch tooling (built and verified locally, NOT pushed — push gate)
 
-- **v1.0.0 Commercial Launch:** finalized positioning, production website,
-  actual pricing, onboarding process, registration, billing, and support
-  activated; first real customer onboarded.
-- **v1.0.1 First Paid Pilot:** qualified carriers identified, prospect
-  database, owner/operations-manager contact, demonstrations, paid pilot
-  offers, first paying customer signed, integrations configured, workflows
-  activated, baseline and actual results measured, feedback collected.
-- **v1.0.2 Customer Success:** execution and workflow success monitoring,
-  human-intervention review, processing accuracy, time saved, service
-  quality, issue resolution, onboarding improvement, testimonials with
-  permission.
-- **v1.0.3 Revenue Validation:** recurring revenue confirmed, billing
-  verified, AI/infrastructure/supervision/support/acquisition costs
-  calculated, gross margin calculated, unprofitable workflows identified,
-  pricing adjusted on evidence.
-- **v1.0.4 Customer Acquisition System:** ideal customer profile, outbound
-  sales process, email sequences, LinkedIn outreach, referral strategy,
-  case studies, demo and follow-up process, pipeline and conversion
-  tracking.
-- **v1.0.5 Retention and Expansion:** satisfaction and retention tracking,
-  expansion opportunities, workflow improvement, additional agent packages,
-  reporting improvement, onboarding-time and intervention-cost reduction.
+- **v1.0.0 Commercial Launch — COMPLETE 2026-12-07 (tooling).** Launch-readiness gate: the 9 GO conditions as `launch_conditions` rows, verdict NO-GO (all open); Platform Admin decision endpoint, audited, waiver needs a reason. Positioning finalized as a hypothesis; onboarding process and support ready; production website, actual pricing, registration activation, billing activation, managed service launch, and first real customer onboarding are BLOCKED (Aqib-only).
+- **v1.0.1 First Paid Pilot — COMPLETE 2026-12-07 (tooling; pilot BLOCKED).** Prospect database (`prospects` + `prospect_interactions`, no seeded rows) and pipeline summary; pilot measurements (`pilot_measurements`, baseline/actual with named source); playbook written. Identifying, contacting, demoing, offering, and signing are Aqib-only — 0 prospects.
+- **v1.0.2 Customer Success — COMPLETE 2026-12-07 (tooling; no customers).** Customer-health endpoint from real records with honest `null` measured flags; time saved computed from recorded supervision figures, never estimated. Testimonials BLOCKED (no customer, permission required).
+- **v1.0.3 Revenue Validation — COMPLETE 2026-12-07 (reporting; no revenue).** Unit-economics report from real records with `insufficient_data`; pricing decisions recorded with evidence (a decision does not itself change a plan price). Support and acquisition costs not yet metered.
+- **v1.0.4 Customer Acquisition System — COMPLETE 2026-12-07 (process + tooling).** Ideal customer profile (hypothesis), outbound process, draft email sequences (Aqib sends them himself), LinkedIn process, draft referral strategy, demo and follow-up process; pipeline and conversion tracking via the v1.0.1 prospect database. Case studies BLOCKED (no pilot customer).
+- **v1.0.5 Retention and Expansion — COMPLETE 2026-12-07 (reporting; no customers).** Retention report (retention as (start − churned) / start, churned count, feedback by status) and expansion signals from real usage approaching or past limits; onboarding-time and intervention-cost measurement from real checklists and usage. No customers exist, so all figures are empty states.
 
 Acceptance criteria: the business has real paying customers, successful
 recurring billing, measurable service outcomes, documented unit economics,
-and a repeatable customer acquisition process.
+and a repeatable customer acquisition process. **NOT MET — the tooling is
+complete and verified, but the business outcomes are Aqib-only and do not
+exist yet (no production host, no pilot customer, no live Stripe).**
 
 ## Phase 11: Scale into a Complete Agentic Operations Company (v1.1.0–v2.0.0) — NOT STARTED
 

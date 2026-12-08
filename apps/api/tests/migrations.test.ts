@@ -7,7 +7,7 @@ describe('migrations and seed data', () => {
     await closeTestResources();
   });
 
-  it('all forty-seven migrations are applied', async () => {
+  it('all fifty-one migrations are applied', async () => {
     const rows = await query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version`,
     );
@@ -59,6 +59,10 @@ describe('migrations and seed data', () => {
       '045',
       '046',
       '047',
+      '048',
+      '049',
+      '050',
+      '051',
     ]);
   });
 
@@ -169,6 +173,12 @@ describe('migrations and seed data', () => {
       'customer_feedback',
       'service_incidents',
       'service_incident_updates',
+      'dead_letter_jobs',
+      'launch_conditions',
+      'prospects',
+      'prospect_interactions',
+      'pilot_measurements',
+      'pricing_decisions',
     ];
     const rows = await query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`,
@@ -206,6 +216,9 @@ describe('migrations and seed data', () => {
     // Migration 043 (v0.9.2) adds billing:view + billing:manage.
     // Migration 044 (v0.9.3) adds usage:view + usage:manage.
     // Migration 045 (v0.9.4) adds no permissions (admin-only management).
+    // Migrations 046 (v0.9.6) and 047 (v0.9.7) add no permissions.
+    // Migrations 048-051 (v1.0.0-v1.0.3) add no permissions (admin-only
+    // management via requirePlatformAdmin).
     expect(perms.length).toBe(64);
     const agents = await query<{ key: string }>(`SELECT key FROM agents`);
     expect(agents.length).toBe(8);

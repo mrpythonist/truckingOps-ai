@@ -6,6 +6,7 @@ import { errorHandler, notFoundHandler } from './middleware/validate';
 import { apiRateLimit } from './middleware/rateLimit';
 import { requestId } from './middleware/requestId';
 import { adminRouter } from './routes/v1/admin';
+import { commercialRouter } from './routes/v1/commercial';
 import { activityRouter } from './routes/v1/activity';
 import { agentExecutionsRouter, agentsRouter } from './routes/v1/agents';
 import { approvalsRouter } from './routes/v1/approvals';
@@ -108,6 +109,7 @@ export function createApp(): Express {
   v1.use(activityRouter);
   v1.use(supportRouter);
   v1.use('/admin', adminRouter);
+  v1.use('/admin', commercialRouter);
   app.use('/v1', v1);
 
   app.use(notFoundHandler);

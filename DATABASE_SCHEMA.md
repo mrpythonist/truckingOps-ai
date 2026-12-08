@@ -493,6 +493,32 @@ One row per metered unit of work, or an aggregated daily rollup per tenant per m
 - `id UUID PK`, `incident_id UUID NOT NULL FK → service_incidents.id` (CASCADE), `body TEXT NOT NULL`, `status_at_time TEXT NOT NULL` (the incident status when the update was posted), `created_by UUID FK`, `created_at`.
 - No incidents are seeded; an empty status page means "no incident recorded".
 
+### 4.14 Commercial launch (added in Phase 10, migrations 048–051)
+
+**launch_conditions** (048)
+
+- `id UUID PK`, `key TEXT NOT NULL UNIQUE` (production_host, production_secrets, domain_tls, storage_scanner, alerting, ci_workflows, pilot_customer, lawyer_review, gmail_casa_qbo), `title TEXT NOT NULL`, `description TEXT NOT NULL`, `status TEXT NOT NULL DEFAULT 'open'` (open, met, waived, blocked), `evidence TEXT`, `decided_by UUID FK`, `decided_at TIMESTAMPTZ`, `decision_note TEXT`, `created_at`, `updated_at`.
+- Seeded with the 9 GO conditions from `docs/PRODUCTION_READINESS.md`, all `open`. The verdict is GO only when every condition is `met` or `waived`; a waiver needs a decision note. No new permissions (Platform Admin only).
+
+**prospects** (049)
+
+- `id UUID PK`, `company_name TEXT NOT NULL`, `contact_name TEXT`, `contact_email TEXT`, `contact_role TEXT` (owner, operations_manager, dispatcher, other), `fleet_size INT` (NULL allowed), `fleet_size_source TEXT NOT NULL DEFAULT 'unknown'` (stated, estimated, unknown), `stage TEXT NOT NULL DEFAULT 'identified'` (identified, contacted, demoed, pilot_offered, pilot_signed, onboarded, declined, lost), `stage_changed_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `source TEXT`, `notes TEXT`, `created_by UUID FK`, `created_at`, `updated_at`.
+- No prospects are seeded; a row exists only because an admin recorded a real carrier. No new permissions (Platform Admin only).
+
+**prospect_interactions** (049)
+
+- `id UUID PK`, `prospect_id UUID NOT NULL FK → prospects.id` (CASCADE), `kind TEXT NOT NULL` (email, call, demo, meeting, note), `summary TEXT NOT NULL`, `outcome TEXT`, `recorded_by UUID FK`, `recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `created_at`.
+
+**pilot_measurements** (050)
+
+- `id UUID PK`, `organization_id UUID NOT NULL FK`, `metric_key TEXT NOT NULL` (loads_per_month, invoice_cycle_days, dso_days, invoice_rejection_rate_pct, supervision_minutes_per_load, loads_invoiced_same_day_pct, time_saved_minutes_per_load, processing_accuracy_pct), `value NUMERIC NOT NULL`, `unit TEXT NOT NULL`, `kind TEXT NOT NULL` (baseline, actual), `source TEXT NOT NULL` (customer_statement, measured), `recorded_by UUID FK`, `recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `created_at`.
+- No rows are seeded; a measurement exists only because it was recorded from a real pilot. No new permissions (Platform Admin only).
+
+**pricing_decisions** (051)
+
+- `id UUID PK`, `plan_key TEXT NOT NULL`, `old_monthly_price_cents INT`, `new_monthly_price_cents INT`, `evidence TEXT NOT NULL`, `decided_by UUID FK`, `decided_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `created_at`.
+- A decision record does not itself change a plan price; the price changes only through the existing `PATCH /v1/admin/pricing-plans/:key`. No new permissions (Platform Admin only).
+
 ## 5. Migration plan (Phase 1 — implemented 2026-12-04)
 
 Migrations are numbered and applied in order. All 10 applied on PostgreSQL 16.15 on 2026-12-04; full down/up round-trip verified on the test database.
@@ -544,3 +570,12 @@ All 40 migrations applied on PostgreSQL 16.15 on 2026-12-05; 036–040 down/up r
 47. `047` dead-letter queue: `dead_letter_jobs` (organization, job type/id, payload, error, attempts, status pending/retried/discarded, failed/retried timestamps) + indexes (v0.9.7). No new permissions.
 
 All 47 migrations applied on PostgreSQL 16.15 on 2026-12-07; 046–047 down/up round-trips verified on the test database. Total permission keys: 64.
+
+## 10. Migration plan (Phase 10 — v1.0.0–v1.0.5 implemented 2026-12-07)
+
+48. `048` launch conditions: `launch_conditions` seeded with the 9 GO conditions, all `open` (v1.0.0). No new permissions.
+49. `049` prospect database: `prospects`, `prospect_interactions`; no seeded rows (v1.0.1). No new permissions.
+50. `050` pilot measurements: `pilot_measurements`; no seeded rows (v1.0.1). No new permissions.
+51. `051` pricing decisions: `pricing_decisions`; no seeded rows (v1.0.3). No new permissions.
+
+All 51 migrations applied on PostgreSQL 16.15 on 2026-12-07; 048–051 down/up round-trips verified on the test database. Total permission keys: 64.

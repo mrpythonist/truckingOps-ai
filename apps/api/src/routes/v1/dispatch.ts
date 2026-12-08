@@ -14,6 +14,7 @@ import {
   recommendForLoad,
   requestDispatchApproval,
 } from '../../services/dispatchService';
+import { getDispatchProfile } from '../../services/dispatchAdvancedService';
 
 /**
  * Dispatch routes (v0.7.2): recommendations, assignments, approval
@@ -40,7 +41,8 @@ dispatchRouter.get(
   '/dispatch/recommendations/:loadId',
   requirePermission('dispatch:view'),
   async (req: Request, res: Response) => {
-    const result = await recommendForLoad(req.user!.organization_id, req.params.loadId);
+    const profile = await getDispatchProfile(req.user!.organization_id);
+    const result = await recommendForLoad(req.user!.organization_id, req.params.loadId, profile);
     res.status(200).json({ data: result });
   },
 );
@@ -58,6 +60,7 @@ dispatchRouter.post(
       recommended_by?: 'dispatch_agent' | 'user';
       instructions?: string | null;
     };
+    const profile = await getDispatchProfile(req.user!.organization_id);
     const assignment = await createAssignment(
       req.user!.organization_id,
       req.user!.id,
@@ -70,6 +73,7 @@ dispatchRouter.post(
         recommended_by: body.recommended_by,
         instructions: body.instructions ?? null,
       },
+      profile,
     );
     res.status(201).json({ data: assignment });
   },

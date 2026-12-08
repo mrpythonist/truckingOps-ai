@@ -7,6 +7,15 @@ import { apiRateLimit } from './middleware/rateLimit';
 import { requestId } from './middleware/requestId';
 import { adminRouter } from './routes/v1/admin';
 import { commercialRouter } from './routes/v1/commercial';
+import { marketplaceRouter } from './routes/v1/marketplace';
+import { tmsAdminRouter, tmsTenantRouter } from './routes/v1/tmsEcosystem';
+import { voiceAdminRouter, voiceRouter } from './routes/v1/voice';
+import { businessIntelligenceRouter } from './routes/v1/businessIntelligence';
+import { managedOperationsRouter } from './routes/v1/managedOperations';
+import { enterpriseRouter } from './routes/v1/enterprise';
+import { customIntegrationsRouter } from './routes/v1/customIntegrations';
+import { complianceReadinessRouter } from './routes/v1/complianceReadiness';
+import { platformRouter } from './routes/v1/platform';
 import { activityRouter } from './routes/v1/activity';
 import { agentExecutionsRouter, agentsRouter } from './routes/v1/agents';
 import { approvalsRouter } from './routes/v1/approvals';
@@ -23,6 +32,7 @@ import { integrationsRouter, oauthCallbackHandler } from './routes/v1/integratio
 import { motiveCallbackHandler, trackingRouter } from './routes/v1/tracking';
 import { loadTrackingRouter } from './routes/v1/loadTracking';
 import { dispatchRouter } from './routes/v1/dispatch';
+import { dispatchAdvancedRouter } from './routes/v1/dispatchAdvanced';
 import { brokerCommunicationRouter } from './routes/v1/brokerCommunication';
 import { complianceRouter } from './routes/v1/compliance';
 import { intelligenceRouter } from './routes/v1/intelligence';
@@ -89,11 +99,16 @@ export function createApp(): Express {
   v1.use(fleetRouter);
   v1.use('/agents', agentsRouter);
   v1.use('/agent-executions', agentExecutionsRouter);
+  // Mounted before integrationsRouter: its /:provider routes would
+  // otherwise swallow the literal /integrations/adapters, /health and
+  // /sync-runs paths below.
+  v1.use(tmsTenantRouter);
   v1.use('/integrations', integrationsRouter);
   v1.use('/accounting', accountingRouter);
   v1.use(trackingRouter);
   v1.use(loadTrackingRouter);
   v1.use(dispatchRouter);
+  v1.use(dispatchAdvancedRouter);
   v1.use(brokerCommunicationRouter);
   v1.use(driverCommunicationRouter);
   v1.use(paymentFollowupRouter);
@@ -110,6 +125,16 @@ export function createApp(): Express {
   v1.use(supportRouter);
   v1.use('/admin', adminRouter);
   v1.use('/admin', commercialRouter);
+  v1.use('/admin', marketplaceRouter);
+  v1.use('/admin', tmsAdminRouter);
+  v1.use('/admin', voiceAdminRouter);
+  v1.use(voiceRouter);
+  v1.use(businessIntelligenceRouter);
+  v1.use('/managed-operations', managedOperationsRouter);
+  v1.use('/enterprise', enterpriseRouter);
+  v1.use('/enterprise/custom-integrations', customIntegrationsRouter);
+  v1.use('/enterprise/compliance', complianceReadinessRouter);
+  v1.use('/platform', platformRouter);
   app.use('/v1', v1);
 
   app.use(notFoundHandler);

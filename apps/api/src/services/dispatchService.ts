@@ -65,8 +65,32 @@ export interface Recommendation {
   trailer_id: string | null;
   trailer_unit: string | null;
   score: number;
+  /** How the score was built (v1.3.0): base minus the two penalty parts. */
+  score_breakdown: { base: number; workload_penalty: number; equipment_penalty: number };
   reasons: Array<{ code: string; message: string }>;
 }
+
+/**
+ * Dispatch scoring knobs (v1.3.0, dispatch_profiles). Defaults are the
+ * v0.7.2 values, so callers that pass no profile get identical scores.
+ */
+export interface DispatchScoringProfile {
+  live_load_penalty: number;
+  no_trailer_penalty: number;
+  unknown_trailer_penalty: number;
+  max_live_loads_per_driver: number;
+  require_trailer: boolean;
+  max_recommendations: number;
+}
+
+export const DEFAULT_DISPATCH_SCORING: DispatchScoringProfile = {
+  live_load_penalty: 10,
+  no_trailer_penalty: 10,
+  unknown_trailer_penalty: 10,
+  max_live_loads_per_driver: 3,
+  require_trailer: false,
+  max_recommendations: 5,
+};
 
 export interface RecommendationResult {
   load_id: string;
@@ -210,6 +234,7 @@ function dateString(value: Date | string | null): string | null {
 export async function recommendForLoad(
   organizationId: string,
   loadId: string,
+  profile: DispatchScoringProfile = DEFAULT_DISPATCH_SCORING,
 ): Promise<RecommendationResult> {
   const load = await getLoad(organizationId, loadId);
   if (!['approved', 'dispatched'].includes(load.status)) {
@@ -358,18 +383,37 @@ export async function recommendForLoad(
         });
       }
       const choices: Array<TrailerRow | null> = compatible.length > 0 ? compatible : [null];
+      // A profile that requires a trailer excludes the combination
+      // outright instead of recommending it with a penalty.
+      if (choices.length === 1 && choices[0] === null && profile.require_trailer) {
+        excluded.push({
+          kind: 'combination',
+          id: `${driver.row.id}:${truck.row.id}`,
+          name: `${driver.row.first_name} ${driver.row.last_name} / ${truck.row.unit_number}`,
+          reasons: [
+            {
+              code: 'no_trailer_required',
+              message: `No compatible trailer on file for '${load.equipment_type ?? 'unknown'}', and this organization requires a trailer.`,
+            },
+          ],
+        });
+        continue;
+      }
       for (const trailer of choices) {
         const reasons: Array<{ code: string; message: string }> = [];
-        let score = 100;
-        score -= 10 * Math.min(driver.liveCount + truck.liveCount, 3);
-        if (driver.liveCount + truck.liveCount > 0) {
+        const liveTotal = driver.liveCount + truck.liveCount;
+        const workloadPenalty =
+          profile.live_load_penalty *
+          Math.min(liveTotal, profile.max_live_loads_per_driver);
+        let equipmentPenalty = 0;
+        if (liveTotal > 0) {
           reasons.push({
             code: 'existing_workload',
-            message: `Driver/truck already carry ${driver.liveCount + truck.liveCount} live load(s) (no overlap).`,
+            message: `Driver/truck already carry ${liveTotal} live load(s) (no overlap).`,
           });
         }
         if (!trailer) {
-          score -= 10;
+          equipmentPenalty = profile.no_trailer_penalty;
           reasons.push({
             code: 'no_trailer',
             message: loadEquipment
@@ -377,7 +421,7 @@ export async function recommendForLoad(
               : 'No trailer on file; dispatch without one.',
           });
         } else if (!normalizeEquipment(trailer.trailer_type)) {
-          score -= 10;
+          equipmentPenalty = profile.unknown_trailer_penalty;
           reasons.push({
             code: 'trailer_type_unknown',
             message: `Trailer ${trailer.unit_number} has no recorded type; compatibility unconfirmed.`,
@@ -390,6 +434,7 @@ export async function recommendForLoad(
               'Load has no pickup/delivery dates; overlap could not be checked against dated loads.',
           });
         }
+        const score = Math.max(0, 100 - workloadPenalty - equipmentPenalty);
         recommendations.push({
           driver_id: driver.row.id,
           driver_name: `${driver.row.first_name} ${driver.row.last_name}`,
@@ -397,7 +442,12 @@ export async function recommendForLoad(
           truck_unit: truck.row.unit_number,
           trailer_id: trailer?.id ?? null,
           trailer_unit: trailer?.unit_number ?? null,
-          score: Math.max(0, score),
+          score,
+          score_breakdown: {
+            base: 100,
+            workload_penalty: workloadPenalty,
+            equipment_penalty: equipmentPenalty,
+          },
           reasons,
         });
       }
@@ -413,7 +463,7 @@ export async function recommendForLoad(
     load_id: load.id,
     load_number: load.load_number,
     window: { pickup_at: load.pickup_date, delivery_at: load.delivery_date },
-    recommendations: recommendations.slice(0, 5),
+    recommendations: recommendations.slice(0, profile.max_recommendations),
     excluded,
   };
 }
@@ -495,6 +545,7 @@ export async function createAssignment(
     recommended_by?: 'dispatch_agent' | 'user';
     instructions?: string | null;
   },
+  profile: DispatchScoringProfile = DEFAULT_DISPATCH_SCORING,
 ): Promise<DispatchAssignmentRow> {
   const load = await getLoad(organizationId, loadId);
   if (!['approved', 'dispatched'].includes(load.status)) {
@@ -513,8 +564,9 @@ export async function createAssignment(
       'This load already has a live dispatch assignment. Cancel it before creating another.',
     );
   }
-  // Re-run the recommendation checks for exactly this combination.
-  const recs = await recommendForLoad(organizationId, loadId);
+  // Re-run the recommendation checks for exactly this combination,
+  // under the organization's scoring profile when one is supplied.
+  const recs = await recommendForLoad(organizationId, loadId, profile);
   const match = recs.recommendations.find(
     (r) =>
       r.driver_id === input.driver_id &&

@@ -7,7 +7,7 @@ describe('migrations and seed data', () => {
     await closeTestResources();
   });
 
-  it('all fifty-one migrations are applied', async () => {
+  it('all fifty-nine migrations are applied', async () => {
     const rows = await query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version`,
     );
@@ -63,6 +63,14 @@ describe('migrations and seed data', () => {
       '049',
       '050',
       '051',
+      '052',
+      '053',
+      '054',
+      '055',
+      '056',
+      '057',
+      '058',
+      '059',
     ]);
   });
 
@@ -179,6 +187,32 @@ describe('migrations and seed data', () => {
       'prospect_interactions',
       'pilot_measurements',
       'pricing_decisions',
+      'agent_templates',
+      'agent_template_versions',
+      'agent_deployments',
+      'integration_adapters',
+      'integration_sync_runs',
+      'integration_onboarding_steps',
+      'dispatch_profiles',
+      'dispatch_conflicts',
+      'voice_workflows',
+      'voice_calls',
+      'bi_snapshots',
+      'supervision_queues',
+      'workload_routes',
+      'health_monitors',
+      'cost_budgets',
+      'onboarding_targets',
+      'enterprise_settings',
+      'custom_integrations',
+      'enterprise_onboarding_plans',
+      'compliance_assessments',
+      'products',
+      'organization_products',
+      'tenant_quotas',
+      'orchestrations',
+      'orchestration_runs',
+      'usage_price_tiers',
     ];
     const rows = await query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`,
@@ -219,7 +253,7 @@ describe('migrations and seed data', () => {
     // Migrations 046 (v0.9.6) and 047 (v0.9.7) add no permissions.
     // Migrations 048-051 (v1.0.0-v1.0.3) add no permissions (admin-only
     // management via requirePlatformAdmin).
-    expect(perms.length).toBe(64);
+    expect(perms.length).toBe(66);
     const agents = await query<{ key: string }>(`SELECT key FROM agents`);
     expect(agents.length).toBe(8);
     const workflows = await query<{ key: string }>(`SELECT key FROM workflows`);

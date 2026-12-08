@@ -2,6 +2,144 @@
 
 All notable changes to TruckingOps AI are documented here. The format is based on Keep a Changelog. Versioning follows semantic versioning: PATCH for bug fixes and small improvements, MINOR for backward-compatible features, MAJOR for breaking architectural or API changes.
 
+## [2.0.0] - 2026-12-08
+
+### Added
+
+- Multi-Product Agentic Operations Platform (migration 059): a product catalog of the seven modules the platform actually has (`/v1/platform/products`, seeded; enterprise off by default, the rest on), per-tenant enablement and configuration (enabling requires the product's permission, named in the 403), resource quotas (`/v1/platform/quotas`, defaults 50 agents / 25 users / 20 integrations / 1000 workflows a month / 100 GB storage; `/v1/platform/quotas/report` measures each limit against its live count — a report, never a silent block), cross-product orchestrations (`/v1/platform/orchestrations`: validated steps, runs the real read-only computations — BI KPIs, recommendations, health checks, budget statuses, security posture, price preview — and records each step's result; a disabled product refuses the run), tiered usage pricing (`/v1/platform/billing/price-preview`: current month priced at flat rates and at tiered prices side by side), and a consolidated platform overview (`/v1/platform/overview`).
+- Platform playbook (`docs/PLATFORM.md`).
+
+### Fixed
+
+- Tiered pricing sorted tier boundaries lexicographically (`ORDER BY min_quantity` bound to the text-cast output, so 10001 sorted before 1001 and the second tier was priced at the third tier's rate). Tiers are now ordered numerically.
+
+### Known limitations
+
+- Orchestrations run read-only computations only; they do not move money, change prices, dispatch anything, or write to customer systems. Quotas report over-limit; they do not enforce it. Tier prices are platform defaults, not a contractual price list.
+
+### Security review
+
+- The platform console is Owner-only (`organization:manage` for reads and writes); all writes are audited. Orchestrations cannot reach a disabled product.
+
+## [1.7.0] - 2026-12-08
+
+### Added
+
+- Enterprise Readiness (migration 058): advanced organization controls (`GET/PUT /v1/enterprise/settings`: data retention 30-2555 days, session timeout 15-1440 minutes, MFA-required roles, CIDR allow-list, custom branding); enterprise permissions `enterprise:view` / `enterprise:manage` (Owner only; 66 permissions total, up from 64); advanced audit capabilities (`GET /v1/enterprise/audit-logs` with filters, `GET /v1/enterprise/audit-logs/summary`); security posture endpoint (`GET /v1/enterprise/security-posture`: measured facts — users without MFA, retention/timeout settings, audit events, open high exceptions, untested integrations, latest assessment per framework); custom integration support (`/v1/enterprise/custom-integrations`: named connections with a secret *reference*, never a secret value, plus a real connectivity test that records the outcome); enterprise onboarding plans (`/v1/enterprise/onboarding-plan`: standard/enterprise, success manager, kickoff and go-live dates, six seeded milestones); compliance readiness assessments (`/v1/enterprise/compliance`: SOC 2, ISO 27001, GDPR, HIPAA — controls computed from live data where possible, `not_met`/`not_assessed` marked honestly, human changes recorded as attestations).
+- Security posture documentation (`docs/SECURITY.md`, verified against the implementation: bcrypt 12 rounds, HS256-pinned JWTs, lockout, rotating refresh tokens) and the enterprise playbook (`docs/ENTERPRISE_READINESS.md`).
+
+### Known limitations
+
+- A readiness assessment is a checklist, not a certification, an audit, or a claim of compliance — the endpoints and the docs say so. IP allow-listing is stored, not enforced by the API; session timeout is a recorded policy, not an enforced sliding timeout; no penetration test, no external security audit, no automated access reviews or incident-response runbooks.
+
+### Security review
+
+- All enterprise endpoints are tenant-scoped (`enterprise:view` for reads, `enterprise:manage` for writes); all writes are audited. Custom integrations hold no secrets. The compliance module is distinct from the v0.8.1 carrier-compliance module (`services/complianceService.ts`); neither certifies anything.
+
+## [1.6.0] - 2026-12-08
+
+### Added
+
+- Scalable Managed Operations (migration 057): supervision queues (`POST /v1/managed-operations/queues`, unique name per organization, exception types, assigned user) and workload routing (`POST /v1/managed-operations/routes`, one route per exception type; `POST /v1/managed-operations/exceptions/:id/route` routes a real exception to its queue and assigns the queue's user; 404 when no route exists).
+- Automated customer-health monitoring: five checks run against the real tables — pending approvals age, failed jobs in the last 24 h, unmeasured costs, open exceptions, stale loads — each recording pass/warn/fail with the measured value; thresholds configurable per check (`POST /v1/managed-operations/health-monitors`, `POST .../run`, `POST .../run-all`).
+- AI cost budgets (`POST /v1/managed-operations/cost-budgets`, `GET .../status`): one monthly budget per usage scope with an alert percentage; status is `ok`/`alert`/`over`/`unknown` from real usage and measured rates — `unknown`, never zero, while a used metric is unpriced.
+- Standardized onboarding (`POST /v1/managed-operations/onboarding-target`, `GET /v1/managed-operations/onboarding`): a standard SLA in days (default 14) measured against the real onboarding checklist; no checklist yet means `on_track: null`.
+- Service-delivery margin overview (`GET /v1/managed-operations/overview`): health monitors, budget statuses, margin (reused `computeMargin`), and onboarding in one measured view.
+- Managed operations playbook (`docs/MANAGED_OPERATIONS.md`).
+
+### Fixed
+
+- Health check runs no longer reset user-configured thresholds to the defaults (a run used to re-apply the default thresholds through the create path). The `failed_jobs` check is now tenant-scoped only: dead-letter jobs with a NULL organization are platform-wide and no longer fail a tenant's check.
+
+### Known limitations
+
+- A cost budget is a guardrail, not a cap: nothing is blocked when it is exceeded. Routing an exception does not resolve it — a human still does that.
+
+### Security review
+
+- Reads use `service:view`, writes use `organization:manage` (Owner-only in practice); all writes are audited. Health checks count only the requesting tenant's rows.
+
+## [1.5.0] - 2026-12-08
+
+### Added
+
+- Advanced Business Intelligence (migration 056): customer KPIs (`GET /v1/bi/kpi`: loads, delayed loads, missing-POD rate, invoices issued/paid, revenue from paid transitions, approval turnaround, exceptions, documents), weekly trends (`GET /v1/bi/trends`), revenue forecasting (`GET /v1/bi/revenue-forecast`: least-squares projection over the last 8 weeks of paid revenue, labelled a projection with basis and confidence — never a guarantee, never `high` confidence), cost analysis (`GET /v1/bi/cost-analysis`: revenue, cost, margin, cost per load, cost by metric — reusing `getUsageSummary`/`computeMargin`), exception trends (`GET /v1/bi/exception-trends`), and management recommendations (`GET /v1/bi/recommendations`: rule-based, each with its measured basis and `derived: true`).
+- BI snapshots (`bi_snapshots`, `POST /v1/bi/snapshots`, `GET /v1/bi/snapshots[/:id]`): frozen computations for one kind and period.
+- BI playbook (`docs/BUSINESS_INTELLIGENCE.md`): every definition, the forecast rules, and the recommendation rules.
+
+### Known limitations
+
+- A forecast needs at least 3 weeks with paid revenue; otherwise no forecast is computed. Revenue counts only invoices with a recorded transition to `paid` — a paid invoice with no recorded transition is not counted.
+
+### Security review
+
+- All endpoints are tenant-scoped (`intelligence:view` for reads, `intelligence:generate` for snapshots); snapshot creation is audited. Week-start values are normalized from pg DATE objects to `YYYY-MM-DD` strings before use as Map keys.
+
+## [1.4.0] - 2026-12-08
+
+### Added
+
+- Voice and Communication Operations (migration 055): approved voice workflows (`voice_workflows`: draft → approved → retired, Platform Admin only; two standard workflows seeded approved — driver check-in and broker status update, with guardrails), call records (`voice_calls`: direction, party, phone, optional workflow and load, duration, outcome), and outcome tracking (`GET /v1/voice/outcomes` from real records; zeros until calls exist).
+- Consent and communication compliance, enforced in the service: a call summary may only be stored when consent was recorded (verbal or written); storing or updating a summary without consent is a 400, and `consent_recorded` and `consent_method` must agree.
+- Voice-provider research (`docs/VOICE_PROVIDERS.md`): Twilio, Vonage, Telnyx, Plivo as unverified candidates — no account exists, no provider is connected, no pricing quoted.
+- Voice playbook (`docs/VOICE_OPERATIONS.md`).
+
+### Known limitations
+
+- This is call record-keeping, not a telephony integration: the platform places no calls, holds no phone numbers, stores no recordings, and does no transcription. The consent rule is a minimum, not a legal opinion — recording law differs by state and needs review before any live provider is connected.
+
+### Security review
+
+- Workflow administration is Platform Admin only and audited; call writes are tenant-scoped (`communications:manage`) and audited. Phone numbers are validated as dialable only; no validation call is placed.
+
+## [1.3.0] - 2026-12-08
+
+### Added
+
+- Advanced Dispatch Operations (migration 054): per-organization dispatch profiles (`dispatch_profiles`: live-load / no-trailer / unknown-trailer penalties, live-load cap, require-trailer flag, recommendation count) that now drive the base recommendations endpoint, the assignment check, and the new advanced recommendations endpoint (`GET /v1/dispatch/recommendations/:loadId/advanced`, `dispatch:view`), with a `score_breakdown` (base minus workload and equipment penalties) on every recommendation.
+- Operational conflict detection (`dispatch_conflicts`): `POST /v1/dispatch/conflicts/scan` finds schedule overlaps, expired CDL/medical documents on live loads, over-assignment beyond the profile limit, and equipment mismatches from real rows; the scan is idempotent, and conflicts are listed and resolved (`GET /v1/dispatch/conflicts`, `POST /v1/dispatch/conflicts/:id/resolve`).
+- Dispatch playbook (`docs/DISPATCH_OPERATIONS.md`): profile knobs, the score breakdown, the four conflict types, and the honest limit that there is no routing engine in this version — the schedule constraint is the pickup→delivery window plus the equipment the load needs.
+
+### Known limitations
+
+- No routing engine: no miles, no hours-of-service computation, no route optimization. No autonomous dispatch — assignments still require human approval.
+
+### Security review
+
+- All endpoints are tenant-scoped (`dispatch:view` / `dispatch:manage`); writes are audited. Date comparisons normalize pg DATE values to `YYYY-MM-DD` strings first (comparing a JS Date to a string silently never fires — the trap documented in `dispatchService`).
+
+## [1.2.0] - 2026-12-08
+
+### Added
+
+- Advanced TMS Ecosystem (migration 053): adapter registry (`integration_adapters`, nine adapters seeded with honest statuses — Gmail/Outlook/webhook active, QuickBooks/Samsara/Motive beta, McLeod/DAT/Truckstop planned), synchronization monitoring (`integration_sync_runs` + `GET /v1/integrations/health`, computed from real runs: healthy/degraded/unknown/not_applicable, success rate null until a run finishes), and standardized integration onboarding (`integration_onboarding_steps` with per-category step lists, completion recorded with who and when).
+- TMS research (`docs/TMS_RESEARCH.md`): what McLeod, DAT, and Truckstop integrations would need — partnership agreement plus a sponsoring design-partner customer — with no work started, no credentials, and no dates promised.
+- Ecosystem playbook (`docs/TMS_ECOSYSTEM.md`): registry rules, health definitions, onboarding process, and the mount-order note (the tenant router is mounted before the existing integrations router because its `/:provider` routes would swallow the literal `/integrations/adapters`, `/health`, and `/sync-runs` paths).
+
+### Known limitations
+
+- No new provider client was built: McLeod, DAT, and Truckstop remain planned and their sync runs are rejected (409). QuickBooks, Samsara, and Motive stay beta — live production use is not verified.
+
+### Security review
+
+- Registry writes are Platform Admin only and audited; sync-run and onboarding writes are tenant-scoped (`integrations:manage`) and audited. Sync runs record counts and errors only — no credentials, tokens, or message content.
+
+## [1.1.0] - 2026-12-08
+
+### Added
+
+- Agent Marketplace (migration 052, Platform Admin only): reusable agent templates wrapping the eight catalog agents, versioned releases (draft → released → deprecated), and per-organization deployments that pin one released version. The eight catalog agents are seeded as standard templates with a released v1.0.0 each. Only a released version can be deployed; redeploying upgrades the pinned version in place (audited).
+- Performance comparison (`GET /v1/admin/marketplace/templates/:id/performance`, Platform Admin only): per-deployment and template-total aggregates computed from real `agent_executions` rows (executions, completed, failed, success rate, average duration, average recorded cost). A deployment with no runs reports zeros and nulls, never invented figures.
+- Marketplace playbook (`docs/AGENT_MARKETPLACE.md`): template/version/deployment rules, the performance definitions, and the security notes.
+
+### Known limitations
+
+- Deploying a version records the pin; the agent service reading the pinned version at run time is wiring outside this version's scope. Pausing a deployment does not cancel runs already in flight.
+
+### Security review
+
+- All ten marketplace endpoints require the Platform Admin role (tenant 403, unauthenticated 401, asserted in tests). Every write is audited. The deployment organization is a URL parameter, not a body field, because `tenantContext` rejects a body `organization_id` that differs from the admin's session organization (same lesson as Phase 10 pilot measurements). Template keys and version labels are validated; config is stored as JSONB and never executed.
+
 ## [1.0.5] - 2026-12-07
 
 ### Added
